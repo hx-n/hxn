@@ -1,1 +1,1 @@
-{"author":{"id":"585844baa6074d44d241f46aa7c9f21ff46653adf617d7f070fbfe327626c989"},"ops":[{"type":3,"timestamp":1795446339,"nonce":"H5og3A1EvC1HHuzXpThIWBJoXMY=","message":"Fixed in hxn-gpu b8af622, hxn-gpu-gles 71b0188 and hxn-gpu-webgl2 d644e54, pushed.","files":null}]}
+{"author":{"id":"585844baa6074d44d241f46aa7c9f21ff46653adf617d7f070fbfe327626c989"},"ops":[{"type":4,"timestamp":1795446339,"nonce":"54JZV46S6MEoCD0B2XUQy7ITP8g=","status":2}]}
