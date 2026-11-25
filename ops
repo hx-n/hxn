@@ -1,1 +1,1 @@
-{"author":{"id":"585844baa6074d44d241f46aa7c9f21ff46653adf617d7f070fbfe327626c989"},"ops":[{"type":3,"timestamp":1795617697,"nonce":"CBJ1ZULpCkhYdavefAMpy6FVzTs=","message":"Done: web.yml passes in CI on hxnme 1383169 (hxn ad0310c). The logs show WebGPU and WebGL2, the right color read back each time, every 2D expectation met, and no uncaught exception, in the 13 steps of both jobs.","files":null}]}
+{"author":{"id":"585844baa6074d44d241f46aa7c9f21ff46653adf617d7f070fbfe327626c989"},"ops":[{"type":4,"timestamp":1795617697,"nonce":"jryDx6VfvNNGtnL1ueu8MprEdt4=","status":2}]}
