@@ -34,6 +34,20 @@ class Inbox {
 	var looking = false;
 	var sharedScheduled = false;
 	var ownerPost:Null<(() -> Void)->Void>;
+	#if !(emscripten || hxn_no_threads)
+	var owner:Null<sys.thread.EventLoop>;
+	// True from when the delivery thread posts a sync until it has run.
+	var posted = false;
+
+	// One thread waits for every library, so a program has one delivery
+	// thread however many libraries it uses. It starts once and then sleeps
+	// while nothing is watched, so it never needs to start again.
+	static final deliveryLock = new Mutex();
+	static final deliveryWake = new sys.thread.Lock();
+	static final driving:Array<Inbox> = [];
+	static var deliveryStarted = false;
+	static var deliverySleeping = false;
+	#end
 
 	public function new(wait:Int->Bool, next:() -> Int) {
 		this.wait = wait;
@@ -219,41 +233,88 @@ class Inbox {
 		lock.acquire();
 		ownerPost = events.run;
 		lock.release();
+		owner = events;
 		// Keeps the event loop alive while anything is watched.
 		events.promise();
-		var handled = new sys.thread.Lock();
-		Thread.create(() -> {
-			while (!Loop.manual && watching > 0) {
-				// Waits in short slices with a sleep between them, for
-				// runtimes that run their other threads only while this one
-				// sleeps.
-				if (!wait(20)) {
-					Sys.sleep(0.001);
-					continue;
-				}
+		deliveryLock.acquire();
+		driving.push(this);
+		final start = !deliveryStarted;
+		deliveryStarted = true;
+		final wake = deliverySleeping;
+		deliverySleeping = false;
+		deliveryLock.release();
+		if (start)
+			Thread.create(deliver);
+		else if (wake)
+			deliveryWake.release();
+		#end
+	}
+
+	#if !(emscripten || hxn_no_threads)
+	// Waits on each driven library in turn and posts its sync to the event
+	// loop that owns it. A library is polled again only after the app has
+	// handled its delivery, and the others are polled meanwhile. With one
+	// library it waits on that library alone.
+	static function deliver():Void {
+		while (true) {
+			deliveryLock.acquire();
+			final done = [for (inbox in driving) if (!inbox.posted && (Loop.manual || inbox.watching == 0)) inbox];
+			for (inbox in done)
+				driving.remove(inbox);
+			final waiting = [for (inbox in driving) if (!inbox.posted) inbox];
+			final idle = driving.length == 0;
+			if (idle)
+				deliverySleeping = true;
+			deliveryLock.release();
+			for (inbox in done)
+				inbox.retire();
+			if (idle) {
+				deliveryWake.wait();
+				continue;
+			}
+			// Waits in short slices with a sleep between them, for runtimes
+			// that run their other threads only while this one sleeps.
+			final slice = Std.int(Math.max(1, 20 / Math.max(1, waiting.length)));
+			final ready = [];
+			for (inbox in waiting)
+				if (inbox.wait(ready.length == 0 ? slice : 0))
+					ready.push(inbox);
+			if (ready.length == 0) {
+				Sys.sleep(0.001);
+				continue;
+			}
+			for (inbox in ready) {
+				deliveryLock.acquire();
+				inbox.posted = true;
+				deliveryLock.release();
+				final events = inbox.owner;
 				events.promise();
 				events.runPromised(() -> {
 					var failure:Null<Exception> = null;
 					if (!Loop.manual)
 						try {
-							sync();
+							inbox.sync();
 						} catch (error:Exception) {
 							failure = error;
 						}
-					handled.release();
+					deliveryLock.acquire();
+					inbox.posted = false;
+					deliveryLock.release();
 					if (failure != null)
 						throw failure;
 				});
-				// Blocks until this delivery has run, so the library is
-				// polled again only after the app has handled it.
-				handled.wait();
 			}
-			events.runPromised(() -> {
-				driven = false;
-				if (watching > 0)
-					drive();
-			});
-		});
-		#end
+		}
 	}
+
+	// Releases the event loop this inbox kept alive, and drives it again if
+	// something was watched since the delivery thread let it go.
+	function retire():Void {
+		owner.runPromised(() -> {
+			driven = false;
+			if (watching > 0)
+				drive();
+		});
+	}
+	#end
 }
