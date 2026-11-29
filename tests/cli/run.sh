@@ -187,6 +187,62 @@ EOF
 ) | tr -d '\r' | tee "$work/out.txt"
 greeted "the program built against the package"
 
+# Two libraries built with --release, linked into one hxcpp program. Each
+# keeps its own copy of Rust's standard library, and a panic in either one
+# still reaches Haxe as an exception.
+if [ "$runtime" = cpp ] || [ "$runtime" = emcc ]; then
+	(cd "$work" && "$hxn" new farewell --hxn "$root")
+	cat >"$work/farewell/src/lib.rs" <<'EOF'
+/// Says goodbye, or panics.
+#[hxn::function(class = "Farewell")]
+pub fn say(name: &str) -> String {
+    format!("Goodbye, {name}!")
+}
+
+#[hxn::function(class = "Farewell")]
+pub fn fail() {
+    panic!("farewell failed on request");
+}
+EOF
+	rm "$work/farewell/haxe/Main.hx"
+	"$hxn" package "${packaged[@]}" --release --out "$work/greeter-release"
+	(cd "$work/farewell" && "$hxn" package "${packaged[@]}" --release --out "$work/farewell-release")
+	mkdir "$work/both"
+	cat >"$work/both/Main.hx" <<'EOF'
+class Main {
+	static function main() {
+		var greeter = new Greeter("Hello");
+		Sys.println(greeter.greet("Haxe"));
+		greeter.close();
+		Sys.println(Farewell.say("Rust"));
+		try {
+			Farewell.fail();
+		} catch (error:haxe.Exception) {
+			Sys.println('caught: ${error.message}');
+		}
+	}
+}
+EOF
+	(
+		cd "$work/both"
+		compile=(haxe -cp "$root/haxe" -cp . -main Main
+			-cp "$work/greeter-release" "$work/greeter-release/extraParams.hxml"
+			-cp "$work/farewell-release" "$work/farewell-release/extraParams.hxml")
+		if [ "$runtime" = cpp ]; then
+			"${compile[@]}" -cpp out
+			./out/Main
+		else
+			unset CC CXX
+			"${compile[@]}" -D wasm -D emscripten -D disable_unicode_strings -cpp out
+			node out/Main.js
+		fi
+	) | tr -d '\r' | tee "$work/out.txt"
+	if [ "$(grep -E '^(Hello, |Goodbye, |caught: )' "$work/out.txt")" != $'Hello, Haxe!\nGoodbye, Rust!\ncaught: farewell failed on request' ]; then
+		echo "FAILED: two release libraries in one program did not print what they should" >&2
+		exit 1
+	fi
+fi
+
 # A Haxe program with no crate of its own: a program file names the
 # installed package with -lib, and `hxn run` and `hxn check` compile and run
 # it. The package and hxn are installed in a haxelib repository of the

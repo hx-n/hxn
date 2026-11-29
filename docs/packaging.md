@@ -2,14 +2,21 @@
 
 [CLI usage](cli.md) · [Design](design.md)
 
-`hxn package` builds both bindings by default; specify `hl` or `cpp` to select
-one. With a program file it [packages an app](#packaging-an-app) instead. Use `--release --out <directory>` to create the distributable haxelib.
-Haxe programs use it with `-lib <library>` and need no Rust source.
+`hxn package` builds both bindings by default. Specify `hl` or `cpp` to select
+one. With a program file, it [packages an app](#packaging-an-app) instead. Use
+`--release --out <directory>` to create the distributable haxelib. Haxe
+programs use it with `-lib <library>` and need no Rust source.
 
 `--release` builds each binding with fat link-time optimization and one codegen
 unit. A static library then holds only the code that its exported functions
 reach, instead of every object of its dependencies and of Rust's standard
-library.
+library. The standard library is then part of the library's own object, and
+some of its symbols stay global, such as `rust_eh_personality`. hxn adds the
+suffix `.hxn.<library>` to each of them, so that two libraries link into one
+program. It renames them with `llvm-objcopy` from the Rust toolchain. Install
+that tool with `rustup component add llvm-tools`. A wasm binding is built
+without link-time optimization, because `llvm-objcopy` cannot rename the
+symbols of a wasm object.
 
 ## Library repository layout
 
@@ -17,9 +24,9 @@ A library for Haxe consumers keeps its generated `binding/`, `include/`,
 `haxelib.json`, `extraParams.hxml` and API manifest in its package directory.
 For a single-package repository this is the repository root. Regenerate those
 files with `hxn package hl cpp --release --out .` and check their drift in CI.
-Keep `native/` ignored in Git; CI builds and combines the platform binaries in
-the installed release ZIP. Generated files under `target/` alone are development
-output and do not complete a distributable Haxelib.
+Keep `native/` ignored in Git. CI builds the platform binaries and combines
+them in the installed release ZIP. Generated files under `target/` alone are
+development output and do not complete a distributable Haxelib.
 
 Haxe consumers install the prebuilt Haxelib and compile with `-lib`. They do not
 build Rust, generate adapters or fork the repository to run packaging scripts.
@@ -38,9 +45,9 @@ must link composed SDKs with their published dependencies before release.
 |---|---|
 | `<library>.hxn.json` | API manifest. |
 | `binding/` | Generated classes, the same for every runtime. |
-| `sources/` | The crate's own hand-written Haxe, from its `sources/` directory, when it has one. |
+| `sources/` | The crate's own hand-written Haxe, from its `sources/` directory. |
 | `include/` | C headers and glue. |
-| `native/<triple>/` | Native library for each packaged target; a threaded Emscripten one is under `native/wasm32-unknown-emscripten-threads/`. |
+| `native/<triple>/` | Native library for each packaged target. A threaded Emscripten one is under `native/wasm32-unknown-emscripten-threads/`. |
 | `haxelib.json`, `extraParams.hxml` | Metadata, the dependency on `hxn`, and automatic `hxn.Bind.lib` setup, then the library's `init` macros. |
 
 hxn's own Haxe classes, `hxn.Bind` among them, are the `hxn` haxelib, which
@@ -51,22 +58,26 @@ generated it, so every hxn library a program uses shares one copy.
 
 Run packaging again into the same directory to add platforms. `--wasm` adds
 `wasm32-wasip1` or `wasm32-unknown-emscripten`, and with `--threads` the
-threaded build of either. `--target` adds a static
-library for that triple, including iOS and Android; install its Rust target
-first. For hxcpp it is linked into the app. For HashLink on wasm, Android and
-iOS it is `lib<library>.a`, which `hxn.Bind` copies next to `main.hl` and Ash
-links into the program with `--native-lib`, since those programs cannot open
-an `.hdll`. The `link.xml` of each triple lists the system libraries and
-frameworks that the library links, and hxn passes them to Ash and hxcpp. A host HashLink library is both `<library>.hdll`, which a VM
-loads, and `lib<library>.a` (`<library>.lib` on Windows), which Ash links into
-the executable it builds ahead of time. Build both on the system they run on.
+threaded build of either. `--target` adds a static library for that triple,
+including iOS and Android. Install its Rust target first. For hxcpp, the
+static library is linked into the app.
+
+HashLink programs on wasm, Android and iOS cannot open an `.hdll`. For them,
+the library is `lib<library>.a`. `hxn.Bind` copies it next to `main.hl`, and
+Ash links it into the program with `--native-lib`. The `link.xml` of each
+triple lists the system libraries and frameworks that the library links, and
+hxn passes them to Ash and hxcpp.
+
+A host HashLink library has two files. A VM loads `<library>.hdll`. Ash links
+`lib<library>.a` (`<library>.lib` on Windows) into the executable it builds
+ahead of time. Build both on the system they run on.
 
 `hxn.Bind.lib` selects the host, wasm or mobile library from Haxe defines.
 Use `-D hxn_triple=<triple>` to override the selection. Haxelib gives a
-program one hxn, from the first `-lib` that depends on it; `hxn.Bind.lib`
-fails when that hxn is older than the one a package names, or another minor
-version. CPPIA scripts use
-an hxcpp host containing the binding. See [binding generation](design/generation.md).
+program one hxn, from the first `-lib` that depends on it. If that hxn is
+older than the one a package names, or another minor version, `hxn.Bind.lib`
+fails. CPPIA scripts use an hxcpp host that contains the binding. See
+[binding generation](design/generation.md).
 
 ## Packaging an app
 
@@ -88,19 +99,19 @@ executable. For `cppia`, it holds the host and the script.
 `x86_64-apple-darwin`. Each library that the app uses must include that
 triple, which `hxn package --target <triple>` adds to it. Ash builds for each
 triple that it supports and needs its runtime for that triple. If Ash cannot
-locate the runtime, name it with `--ash "ash --runtime <path>"`. hxcpp
+locate the runtime, specify it with `--ash "ash --runtime <path>"`. hxcpp
 builds for another machine of the same system, such as an Intel Mac on Apple
 Silicon.
 
 ## Hand-written Haxe
 
-A library can carry Haxe of its own beside the generated classes: helpers,
-macros, or an hxnsl target a GPU driver registers. Put it in the crate's
-`sources/` directory. `hxn build`, `run` and `check` add it to the class path,
+Each library can carry Haxe of its own with the generated classes: helpers,
+macros, or an hxnsl target that a GPU driver registers. Put it in the crate's
+`sources/` directory. `hxn build`, `run` and `check` add it to the class path.
 `hxn package` copies it into the package, and `hxn.Bind.lib` adds the
-package's `sources/` to the class path. `init` under
-`[package.metadata.hxn]` lists macros to run after `hxn.Bind.lib`, which may
-name classes in `sources/`:
+package's `sources/` to the class path. `init` under `[package.metadata.hxn]`
+lists macros to run after `hxn.Bind.lib`. These macros can refer to classes in
+`sources/`:
 
 ```toml
 [package.metadata.hxn]
@@ -114,29 +125,31 @@ haxelib has the same layout as the package.
 
 ## Page files
 
-A library that serves a browser API to a threaded wasm program, through a
-browser agent the web page starts, keeps the browser agent's shim and what it
-imports in the crate's `page/` directory. Ash's page starts it when the
-library calls `ash_host_agent`; under Emscripten the library starts it from
-the page's thread itself. `hxn build hl --wasm` and `hxn run cpp --wasm
---threads` copy them beside the program, where Ash or Emscripten writes its
-web page; `hxn package` copies them into the package's `page/`, and
-`hxn.Bind.lib` copies those beside the `.hl` output of a wasm build, or beside
-the page of a threaded hxcpp build.
+Some libraries serve a browser API to a threaded wasm program, through a
+browser agent that the web page starts. Such a library keeps the shim of the
+browser agent, and what the shim imports, in the crate's `page/` directory.
+When the library calls `ash_host_agent`, Ash's page starts the agent. Under
+Emscripten, the library starts it from the thread of the web page.
+
+`hxn build hl --wasm` and `hxn run cpp --wasm --threads` copy these files to
+the program's directory, where Ash or Emscripten writes its web page.
+`hxn package` copies them into the package's `page/`. `hxn.Bind.lib` copies
+them to the directory of the `.hl` output of a wasm build, or of the web page
+of a threaded hxcpp build.
 
 ## Metadata
 
 Cargo supplies the name, version, description, repository URL, keywords as
 tags, and the SPDX license mapped to a haxelib license. Set `contributors`
 (haxelib account names) and `releasenote` under `[package.metadata.hxn]`.
-The haxelib is named after the library unless `haxelib` there names it; the
-native library and `hxn.Bind.lib` keep the library's name.
-`hxn package` lists fields still required by `haxelib submit`.
+The haxelib has the name of the library, or the value of `haxelib` there. The
+native library and `hxn.Bind.lib` keep the library's name. `hxn package` lists
+the fields that `haxelib submit` still requires.
 
-The hxn libraries' keywords include `hxcpp`, `hashlink`, `native` and
-`cross`, so a haxelib search for any of them finds every hxn library, and
-`wasm` unless the library cannot run in a browser, as the Metal, Vulkan,
-Direct3D 12 and GLES drivers cannot.
+The keywords of the hxn libraries include `hxcpp`, `hashlink`, `native` and
+`cross`. A haxelib search for any of them finds every hxn library. Each
+library that runs in a browser also has the keyword `wasm`. The Metal,
+Vulkan, Direct3D 12 and GLES drivers do not.
 
 `link-args` passes arguments to the program's link for hxcpp, by target
 triple, for what a static library cannot carry, such as an Emscripten port:
@@ -147,9 +160,9 @@ link-args = { wasm32-unknown-emscripten = ["--use-port=emdawnwebgpu"] }
 ```
 
 A threaded Emscripten build takes those of `wasm32-unknown-emscripten`, then
-those of `wasm32-unknown-emscripten-threads`. Its `main` runs on a pthread,
-so a library that draws on the web page's canvas there adds
-`-sOFFSCREENCANVAS_SUPPORT`, which transfers the element with the id
+those of `wasm32-unknown-emscripten-threads`. Its `main` runs on a pthread.
+Each library that draws on the canvas of the web page from there adds
+`-sOFFSCREENCANVAS_SUPPORT`. This flag transfers the element with the id
 `canvas` to that thread:
 
 ```toml
@@ -160,9 +173,10 @@ wasm32-unknown-emscripten-threads = ["-sOFFSCREENCANVAS_SUPPORT"]
 
 ## CLI extensions
 
-`[package.metadata.hxn.cli]` registers a library's CLI namespace and lifecycle
-hooks. Packaging preserves it as `hxn.cli` in `haxelib.json`; Haxe tools in
-`sources/` travel with the library. Extra tool files/directories listed in
-`cli.files` are copied as bytes and retain executable permissions. Consumers discover them with `hxn plugins`
-and invoke `hxn <namespace> ...`, without repository scripts or Rust sources.
-See the [versioned extension protocol](design/cli-extensions.md).
+`[package.metadata.hxn.cli]` registers the CLI namespace and lifecycle hooks
+of a library. Packaging keeps it as `hxn.cli` in `haxelib.json`. Haxe tools in
+`sources/` travel with the library. `hxn package` copies the extra tool files
+and directories that `cli.files` lists as bytes, and keeps their executable
+permissions. Consumers find them with `hxn plugins` and run
+`hxn <namespace> ...`, without repository scripts or Rust sources. See the
+[versioned extension protocol](design/cli-extensions.md).

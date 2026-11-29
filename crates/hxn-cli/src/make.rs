@@ -524,9 +524,107 @@ fn manifest(project: &Project, target: Target, later: bool) -> String {
     out.push_str("\n[workspace]\n");
     // A static library holds every object of its dependencies and of std, and
     // only the program's linker drops what nothing calls. With fat LTO and one
-    // codegen unit, rustc drops it before it writes the archive.
-    out.push_str("\n[profile.release]\nlto = \"fat\"\ncodegen-units = 1\n");
+    // codegen unit, rustc drops it before it writes the archive. LTO leaves a
+    // few std symbols global, which `rename_std_symbols` makes the library's
+    // own. No tool renames the symbols of a wasm object, so a wasm library is
+    // built without LTO.
+    if !target.wasm {
+        out.push_str("\n[profile.release]\nlto = \"fat\"\ncodegen-units = 1\n");
+    }
     out
+}
+
+// The file name of the static library cargo builds from an adapter crate.
+fn static_artifact(library: &str, target: Target) -> String {
+    match target.runtime {
+        Runtime::Hl if target.windows() && !target.wasm => format!("{library}_hl.lib"),
+        Runtime::Hl => format!("lib{library}_hl.a"),
+        Runtime::Cpp => artifact(library, target),
+    }
+}
+
+// Whether a symbol is one of std's or another Rust crate's, which a library
+// built with LTO keeps for itself. The library's exports are not mangled.
+fn rust_internal(symbol: &str, apple: bool) -> bool {
+    let bare = if apple {
+        symbol.strip_prefix('_').unwrap_or(symbol)
+    } else {
+        symbol
+    };
+    let legacy = bare.starts_with("_ZN")
+        && bare.strip_suffix('E').is_some_and(|rest| {
+            rest.len() > 19
+                && rest[rest.len() - 19..].starts_with("17h")
+                && rest[rest.len() - 16..]
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit())
+        });
+    !symbol.contains(".hxn.")
+        && (bare.starts_with("_R")
+            || legacy
+            || bare.starts_with("rust_")
+            || bare.starts_with("__rust_"))
+}
+
+// With fat LTO, std is compiled into the library's own object, and a few of
+// its symbols stay global, such as `rust_eh_personality`. Two such libraries
+// in one program would define them twice. Each one global and defined in the
+// archive gets the suffix `.hxn.<library>`, in its definition and in every
+// reference to it, so each library keeps its own.
+fn rename_std_symbols(archive: &Path, library: &str, target: Target) -> Result<(), String> {
+    let apple = target
+        .cross
+        .map_or(cfg!(target_vendor = "apple"), |triple| {
+            triple.contains("apple")
+        });
+    let listed = printed(
+        Command::new(llvm_tool("llvm-nm")?)
+            .args(["--defined-only", "--extern-only", "--format=just-symbols"])
+            .arg(archive),
+    )
+    .ok_or_else(|| format!("llvm-nm could not read {}", archive.display()))?;
+    let symbols: std::collections::BTreeSet<&str> = listed
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.ends_with(':'))
+        .filter(|symbol| rust_internal(symbol, apple))
+        .collect();
+    if symbols.is_empty() {
+        return Ok(());
+    }
+    let renames: String = symbols
+        .iter()
+        .map(|symbol| format!("{symbol} {symbol}.hxn.{library}\n"))
+        .collect();
+    let list = archive.with_extension("renames");
+    write(&list, &renames)?;
+    run(Command::new(llvm_tool("llvm-objcopy")?)
+        .arg(format!("--redefine-syms={}", text(&list)))
+        .arg(archive))
+}
+
+// An LLVM tool of the current Rust toolchain, from its `llvm-tools`
+// component, or else from PATH.
+fn llvm_tool(name: &str) -> Result<PathBuf, String> {
+    let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    if let Some(sysroot) = printed(Command::new("rustc").args(["--print", "sysroot"]))
+        && let Ok(host) = rustc_reports("host:")
+    {
+        let path = Path::new(sysroot.trim())
+            .join("lib/rustlib")
+            .join(host)
+            .join("bin")
+            .join(&exe);
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
+    if on_path(name) {
+        return Ok(PathBuf::from(exe));
+    }
+    Err(format!(
+        "a release build renames symbols in its static library with `{name}`, which was not found: install it with `rustup component add llvm-tools`"
+    ))
 }
 
 // The VM's symbols are resolved when the VM loads the library. Most Unix
@@ -900,6 +998,9 @@ pub fn build(project: &Project, target: Target, options: Options) -> Result<Buil
         }
     }
     built.push(if release { "release" } else { "debug" });
+    if release && !target.wasm {
+        rename_std_symbols(&built.join(static_artifact(name, target)), name, target)?;
+    }
     built.push(artifact(name, target));
 
     let mut arguments = vec![("-cp", text(&support)), ("-cp", text(&haxe))];
@@ -1164,5 +1265,26 @@ mod tests {
         assert_eq!(emscripten.name(), "cpp-wasm");
         assert_eq!(emscripten.triple(), Some("wasm32-unknown-emscripten"));
         assert_eq!(artifact("greeter", emscripten), "libgreeter_cpp.a");
+    }
+
+    #[test]
+    fn renames_only_rust_internal_symbols() {
+        let v0 = "_RNvNtCs6pj0xgrkNps_3std9panicking11EMPTY_PANIC";
+        let legacy = "_ZN3std2rt10lang_start17h0123456789abcdefE";
+        for symbol in [v0, legacy, "rust_eh_personality", "__rust_alloc"] {
+            assert!(rust_internal(symbol, false), "{symbol}");
+            assert!(rust_internal(&format!("_{symbol}"), true), "{symbol}");
+        }
+        for symbol in [
+            "hxn_greeter_hello",
+            "hlp_greeter_hello",
+            "_ZN7greeter5Hello3sayEv",
+            "_ZN4core3ptr13drop_in_placeE",
+            "ring_core_0_17_14__x25519_sc_mask",
+            "rust_eh_personality.hxn.greeter",
+        ] {
+            assert!(!rust_internal(symbol, false), "{symbol}");
+        }
+        assert!(!rust_internal("_hxn_greeter_hello", true));
     }
 }

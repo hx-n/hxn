@@ -5,7 +5,7 @@
 # hxn
 
 Use the same Rust library from Haxe on HashLink, Ash and hxcpp, natively and
-on wasm. Annotate the Rust types and methods to expose; hxn generates one set
+on wasm. Annotate the Rust types and methods to expose. hxn generates one set
 of Haxe classes for every runtime and a native adapter for each target.
 
 See [CLI usage](https://github.com/hx-n/hxn/blob/main/docs/cli.md),
@@ -15,10 +15,11 @@ See [CLI usage](https://github.com/hx-n/hxn/blob/main/docs/cli.md),
 
 ## Quick setup
 
-You need Rust, Haxe, and HashLink or hxcpp. For hxcpp, use its git version:
-hxcpp 4.3.2 can crash on Windows when a program exits right after a
-collection ([HaxeFoundation/hxcpp#1470](https://github.com/HaxeFoundation/hxcpp/issues/1470)),
-which is fixed in git.
+You need Rust, Haxe, and HashLink or hxcpp. For hxcpp, use its git version.
+On Windows, hxcpp 4.3.2 can crash at the exit of a program that exits right
+after a collection
+([HaxeFoundation/hxcpp#1470](https://github.com/HaxeFoundation/hxcpp/issues/1470)).
+The git version has the fix.
 
 ```
 haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp
@@ -37,9 +38,9 @@ On Windows, run this command in PowerShell:
 irm https://hxn.dev/install.ps1 | iex
 ```
 
-Both installers select the x86-64 or ARM64 binary and verify its SHA-256
-checksum. The Unix installer uses `~/.local/bin`. Add that directory to your
-`PATH` if needed. The PowerShell installer uses `%LOCALAPPDATA%\hxn\bin`
+Both installers select the x86-64 or ARM64 binary and compare its SHA-256
+hash with the one the release lists. The Unix installer uses `~/.local/bin`.
+If that directory is not on your `PATH`, add it. The PowerShell installer uses `%LOCALAPPDATA%\hxn\bin`
 and adds it to the current and future terminals' user `PATH`.
 You can also [download a release](https://github.com/hx-n/hxn/releases).
 Set `HXN_VERSION` to select a release tag or `HXN_INSTALL_DIR` to choose
@@ -138,35 +139,38 @@ another. `hxn run hl --vm ash` runs it in Ash's hybrid mode, which starts at
 once and compiles the hot code while the program runs.
 
 `hxn build hl` or `hxn build cpp` generates the Haxe classes and builds the
-native library without running anything, and prints the `haxe` arguments for
-compiling your own program against them.
+native library without running anything. It prints the `haxe` arguments that
+compile your own program against them.
 
 Add `--wasm` to build and run the same program as wasm: `hxn run hl --wasm`
 compiles it with Ash, and `hxn run cpp --wasm` with hxcpp. The first needs
-Ash 0.1.19 or later and a nightly Rust toolchain; the second needs the
+Ash 0.1.19 or later and a nightly Rust toolchain. The second needs the
 Emscripten SDK and Rust's Emscripten target
 (`rustup target add wasm32-unknown-emscripten`).
 
 `hxn run cppia` runs the same program as a CPPIA script: it builds the hxcpp
 binding into a host executable, which runs the script. The script calls the
-library through the host, so only the host needs rebuilding when the library
-changes.
+library through the host. When the library changes, only the host needs a
+rebuild.
 
 `hxn check` runs the program on HashLink and hxcpp, or on the runtimes you
-name, and passes only if their output is identical. `hxn doctor` lists the
+list. If their outputs are identical, the check passes. `hxn doctor` lists the
 targets your machine can build for and what is missing for the others.
 
 Installed `hxn-*` libraries, and others named `hxn*` such as `hxnme`, can
 add CLI commands and workflow hooks.
 `hxn plugins` lists their namespaces, such as `hxn window doctor`.
-Library tools ship in the haxelib; consumers need no source checkout.
+Library tools ship in the haxelib. Consumers need no source checkout.
 See [CLI extensions](docs/design/cli-extensions.md).
 
 `hxn package` builds the library for both runtimes and collects the Haxe
 classes, headers and native libraries into a haxelib directory. Haxe projects
-can compile against this package without the library's Rust source:
+can compile against this package without the library's Rust source. A
+release build uses `llvm-objcopy` from the Rust toolchain, which
+`rustup component add llvm-tools` installs:
 
 ```
+rustup component add llvm-tools
 hxn package --release --out ../greeter-haxelib
 haxelib git hxn https://github.com/hx-n/hxn
 haxelib dev greeter ../greeter-haxelib
@@ -175,10 +179,10 @@ haxe -lib greeter -cp src -main Main -hl main.hl
 
 The package depends on the `hxn` haxelib, this repository, for hxn's own
 classes, so every hxn library a program uses shares them. `-lib greeter`
-runs the macro `hxn.Bind.lib("greeter")`, which adds the package's classes,
-passes hxcpp the header and library paths,
-and for HashLink copies `greeter.hdll`, which a VM loads, and
-`libgreeter.a`, which Ash links into an executable, next to `main.hl`. The package
+runs the macro `hxn.Bind.lib("greeter")`. The macro adds the package's
+classes and passes hxcpp the header and library paths. For HashLink, it
+copies `greeter.hdll`, which a VM loads, and `libgreeter.a`, which Ash links
+into an executable, next to `main.hl`. The package
 contains native libraries for the machine it was built on. To add more, run
 `hxn package` with the same output directory on another machine, or with
 `--wasm`. The hxcpp library can also be cross-compiled, including for iOS
@@ -194,8 +198,8 @@ Compiling with hxcpp's defines for that platform (`-D iphoneos`, or
 `-D android -D HXCPP_ARM64`) selects the matching library.
 
 A HashLink program can run on iOS and Android as well, built by Ash. A
-program on those platforms cannot load an `.hdll`, so `--target` packages
-the HashLink library as a static archive, and Ash links it into the
+program on those platforms cannot load an `.hdll`. For them, `--target`
+packages the HashLink library as a static archive, and Ash links it into the
 executable:
 
 ```
@@ -207,8 +211,8 @@ ash --build main --target aarch64-linux-android --native-lib libgreeter.a main.h
 `-D hxn_triple` selects the Android library from the package, and
 `hxn.Bind` copies it, `libgreeter.a`, next to `main.hl`. For the iOS
 simulator the triple is `aarch64-apple-ios-sim`. Ash also links its own
-runtime for the platform, which it finds beside the `ash` command or takes
-from `--runtime`.
+runtime for the platform. Ash finds it in the directory of the `ash`
+command, or takes it from `--runtime`.
 
 A wasm program is linked the same way. `-D wasm` selects the library
 `hxn package hl --wasm` added, and Ash links it into `main.wasm`:
@@ -221,9 +225,9 @@ ash --build main.wasm --target wasm32-wasip1 --native-lib libgreeter.a main.hl
 `hxn package hl --wasm --threads` and `hxn package cpp --wasm --threads` add
 threaded wasm libraries, which `-D hxn_threads` selects: Ash builds those
 programs for `wasm32-wasip1-threads`, and hxcpp compiles and links them with
-Emscripten's pthreads. Either way the program runs on a thread of its own,
-not the web page's, so `await` works in a web page on a future the library's
-threads settle. Under hxcpp, a future the browser settles on the program's
+Emscripten's pthreads. Either way, the program runs on a thread of its own,
+not on the thread of the web page. So `await` works in a web page on a future
+that the library's threads settle. Under hxcpp, a future the browser settles on the program's
 own thread, such as a WebGPU promise, still needs `then`.
 
 The hxn command runs such a program on every runtime. Put the program's
@@ -246,7 +250,8 @@ hxn check hl cpp cppia app.hxml
 
 `hxn build` builds the program for distribution without running it, and
 prints how to run it. For `hl`, Ash builds it ahead of time into a native
-executable, which with the files beside it is the program you distribute.
+executable. That executable and the files colocated with it are the program
+you distribute.
 For `cpp`, it is hxcpp's executable:
 
 ```
@@ -290,7 +295,7 @@ hxn import vendor/tally.h --source vendor/tally.c
 cd tally
 ```
 
-`hxn import` writes the library's API to `tally.webidl`. A header doesn't say
+`hxn import` writes the library's API to `tally.webidl`. A header does not specify
 which `int` is an error code or who frees a returned pointer, so annotate
 those before you build:
 
@@ -308,7 +313,7 @@ takes a Haxe function. One that C stores and calls later, such as the hook
 To link a prebuilt library instead of compiling C sources, pass
 `--link <library>` in place of `--source`.
 [Importing C libraries](https://github.com/hx-n/hxn/blob/main/docs/design/c-import.md)
-lists the supported declarations and what the import can't handle.
+lists the supported declarations and what the import cannot handle.
 
 ## Examples
 

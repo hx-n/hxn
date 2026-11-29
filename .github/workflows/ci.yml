@@ -156,6 +156,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.HXN_RUST }}
+          components: llvm-tools
       - uses: Swatinem/rust-cache@v2
       - uses: krdlab/setup-haxe@v1
         with:
