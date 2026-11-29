@@ -13,8 +13,8 @@
     "wasm"
   ],
   "description": "The Haxe classes of libraries built with hxn: futures, streams, signals, reactive values, shared logging, atomics, and the macro that binds a packaged library.",
-  "version": "0.3.14",
-  "releasenote": "Two release libraries link into one program: hxn renames the Rust standard-library symbols that link-time optimization leaves global, with llvm-objcopy from rustup's llvm-tools component. wasm bindings are built without link-time optimization.",
+  "version": "0.3.15",
+  "releasenote": "Two threaded Emscripten libraries link into one program: wasm-ld keeps the first definition of the standard-library symbols that both copies of std define.",
   "contributors": [
     "darmie"
   ],
