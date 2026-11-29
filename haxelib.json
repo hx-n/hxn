@@ -13,8 +13,8 @@
     "wasm"
   ],
   "description": "The Haxe classes of libraries built with hxn: futures, streams, signals, reactive values, shared logging, atomics, and the macro that binds a packaged library.",
-  "version": "0.3.15",
-  "releasenote": "Two threaded Emscripten libraries link into one program: wasm-ld keeps the first definition of the standard-library symbols that both copies of std define.",
+  "version": "0.3.16",
+  "releasenote": "Every library in a threaded program is delivered from one Haxe thread, which starts once and sleeps while nothing is watched.",
   "contributors": [
     "darmie"
   ],
