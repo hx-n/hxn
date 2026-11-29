@@ -189,7 +189,9 @@ greeted "the program built against the package"
 
 # Two libraries built with --release, linked into one hxcpp program. Each
 # keeps its own copy of Rust's standard library, and a panic in either one
-# still reaches Haxe as an exception.
+# still reaches Haxe as an exception. Under Emscripten it also runs
+# threaded, with one release and one debug library, where each library
+# compiles its own copy of std from source.
 if [ "$runtime" = cpp ] || [ "$runtime" = emcc ]; then
 	(cd "$work" && "$hxn" new farewell --hxn "$root")
 	cat >"$work/farewell/src/lib.rs" <<'EOF'
@@ -205,8 +207,6 @@ pub fn fail() {
 }
 EOF
 	rm "$work/farewell/haxe/Main.hx"
-	"$hxn" package "${packaged[@]}" --release --out "$work/greeter-release"
-	(cd "$work/farewell" && "$hxn" package "${packaged[@]}" --release --out "$work/farewell-release")
 	mkdir "$work/both"
 	cat >"$work/both/Main.hx" <<'EOF'
 class Main {
@@ -223,24 +223,43 @@ class Main {
 	}
 }
 EOF
-	(
-		cd "$work/both"
-		compile=(haxe -cp "$root/haxe" -cp . -main Main
-			-cp "$work/greeter-release" "$work/greeter-release/extraParams.hxml"
-			-cp "$work/farewell-release" "$work/farewell-release/extraParams.hxml")
-		if [ "$runtime" = cpp ]; then
-			"${compile[@]}" -cpp out
-			./out/Main
-		else
-			unset CC CXX
-			"${compile[@]}" -D wasm -D emscripten -D disable_unicode_strings -cpp out
-			node out/Main.js
-		fi
-	) | tr -d '\r' | tee "$work/out.txt"
-	if [ "$(grep -E '^(Hello, |Goodbye, |caught: )' "$work/out.txt")" != $'Hello, Haxe!\nGoodbye, Rust!\ncaught: farewell failed on request' ]; then
-		echo "FAILED: two release libraries in one program did not print what they should" >&2
-		exit 1
+	variants=(release)
+	if [ "$runtime" = emcc ]; then
+		variants+=(threads)
 	fi
+	for variant in "${variants[@]}"; do
+		flags=("${packaged[@]}")
+		other=(--release)
+		defines=(-D wasm -D emscripten -D disable_unicode_strings)
+		if [ "$variant" = threads ]; then
+			# A debug library compiles std with other settings than a release
+			# one, so the two copies of std differ.
+			flags+=(--threads)
+			other=()
+			defines+=(-D hxn_threads -D HXCPP_MULTI_THREADED_APP)
+		fi
+		"$hxn" package "${flags[@]}" --release --out "$work/greeter-$variant"
+		(cd "$work/farewell" && "$hxn" package "${flags[@]}" ${other[@]+"${other[@]}"} --out "$work/farewell-$variant")
+		(
+			cd "$work/both"
+			rm -rf out
+			compile=(haxe -cp "$root/haxe" -cp . -main Main
+				-cp "$work/greeter-$variant" "$work/greeter-$variant/extraParams.hxml"
+				-cp "$work/farewell-$variant" "$work/farewell-$variant/extraParams.hxml")
+			if [ "$runtime" = cpp ]; then
+				"${compile[@]}" -cpp out
+				./out/Main
+			else
+				unset CC CXX
+				"${compile[@]}" "${defines[@]}" -cpp out
+				node out/Main.js
+			fi
+		) | tr -d '\r' | tee "$work/out.txt"
+		if [ "$(grep -E '^(Hello, |Goodbye, |caught: )' "$work/out.txt")" != $'Hello, Haxe!\nGoodbye, Rust!\ncaught: farewell failed on request' ]; then
+			echo "FAILED: two $variant libraries in one program did not print what they should" >&2
+			exit 1
+		fi
+	done
 fi
 
 # A Haxe program with no crate of its own: a program file names the

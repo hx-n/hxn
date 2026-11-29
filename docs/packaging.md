@@ -16,7 +16,11 @@ suffix `.hxn.<library>` to each of them, so that two libraries link into one
 program. It renames them with `llvm-objcopy` from the Rust toolchain. Install
 that tool with `rustup component add llvm-tools`. A wasm binding is built
 without link-time optimization, because `llvm-objcopy` cannot rename the
-symbols of a wasm object.
+symbols of a wasm object. Each threaded wasm library compiles its own copy of
+the standard library from source, and two copies define some of the same
+symbols. A threaded Emscripten program is linked with
+`-Wl,--allow-multiple-definition`, so `wasm-ld` keeps the first definition of
+each, as Ash does.
 
 ## Library repository layout
 
