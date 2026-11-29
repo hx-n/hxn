@@ -568,39 +568,82 @@ fn rust_internal(symbol: &str, apple: bool) -> bool {
 
 // With fat LTO, std is compiled into the library's own object, and a few of
 // its symbols stay global, such as `rust_eh_personality`. Two such libraries
-// in one program would define them twice. Each one global and defined in the
-// archive gets the suffix `.hxn.<library>`, in its definition and in every
-// reference to it, so each library keeps its own.
+// in one program would define them twice. Each one global and defined in that
+// object gets the suffix `.hxn.<library>`, so each library keeps its own.
+// Only that member is rewritten: a Windows archive also holds short import
+// objects, which llvm-objcopy cannot read.
 fn rename_std_symbols(archive: &Path, library: &str, target: Target) -> Result<(), String> {
     let apple = target
         .cross
         .map_or(cfg!(target_vendor = "apple"), |triple| {
             triple.contains("apple")
         });
-    let listed = printed(
-        Command::new(llvm_tool("llvm-nm")?)
-            .args(["--defined-only", "--extern-only", "--format=just-symbols"])
-            .arg(archive),
-    )
-    .ok_or_else(|| format!("llvm-nm could not read {}", archive.display()))?;
-    let symbols: std::collections::BTreeSet<&str> = listed
+    let ar = llvm_tool("llvm-ar")?;
+    let members = printed(Command::new(&ar).arg("t").arg(archive))
+        .ok_or_else(|| format!("llvm-ar could not read {}", archive.display()))?;
+    // The adapter crate's codegen units, named after the crate, with or
+    // without its hash: `greeter_cpp-<hash>.greeter_cpp.<hash>-cgu.0.rcgu.o`.
+    let krate = format!("{library}_{}", target.runtime.name());
+    let own: Vec<&str> = members
         .lines()
         .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.ends_with(':'))
-        .filter(|symbol| rust_internal(symbol, apple))
+        .filter(|member| {
+            (member.starts_with(&format!("{krate}-")) || member.starts_with(&format!("{krate}.")))
+                && member.ends_with(".rcgu.o")
+        })
         .collect();
-    if symbols.is_empty() {
+    if own.is_empty() {
         return Ok(());
     }
-    let renames: String = symbols
-        .iter()
-        .map(|symbol| format!("{symbol} {symbol}.hxn.{library}\n"))
-        .collect();
-    let list = archive.with_extension("renames");
-    write(&list, &renames)?;
-    run(Command::new(llvm_tool("llvm-objcopy")?)
-        .arg(format!("--redefine-syms={}", text(&list)))
-        .arg(archive))
+    let work = archive.with_extension("rename");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).map_err(|error| format!("{}: {error}", work.display()))?;
+    let archive = std::path::absolute(archive).map_err(|error| error.to_string())?;
+    run(Command::new(&ar)
+        .arg("x")
+        .arg(&archive)
+        .args(&own)
+        .current_dir(&work))?;
+    let nm = llvm_tool("llvm-nm")?;
+    let objcopy = llvm_tool("llvm-objcopy")?;
+    let mut changed = Vec::new();
+    for member in own {
+        let object = work.join(member);
+        let listed = printed(
+            Command::new(&nm)
+                .args(["--defined-only", "--extern-only", "--format=just-symbols"])
+                .arg(&object),
+        )
+        .ok_or_else(|| format!("llvm-nm could not read {}", object.display()))?;
+        let renames: String = listed
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.ends_with(':'))
+            .filter(|symbol| rust_internal(symbol, apple))
+            .collect::<std::collections::BTreeSet<&str>>()
+            .iter()
+            .map(|symbol| format!("{symbol} {symbol}.hxn.{library}\n"))
+            .collect();
+        if renames.is_empty() {
+            continue;
+        }
+        let list = work.join(format!("{member}.renames"));
+        write(&list, &renames)?;
+        run(Command::new(&objcopy)
+            .arg(format!("--redefine-syms={}", text(&list)))
+            .arg(&object))?;
+        changed.push(member);
+    }
+    // `r` replaces each member in its place, and rewrites the symbol table.
+    if !changed.is_empty() {
+        run(Command::new(&ar)
+            .arg("r")
+            .arg(&archive)
+            .args(&changed)
+            .current_dir(&work))?;
+    }
+    let _ = std::fs::remove_dir_all(&work);
+    Ok(())
 }
 
 // An LLVM tool of the current Rust toolchain, from its `llvm-tools`
