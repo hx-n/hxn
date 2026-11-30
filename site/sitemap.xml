@@ -169,27 +169,32 @@
   <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.CatalogSource/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.FileSource/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.ImageData/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.Knowledge/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeSink/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.KnowledgeGraph/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.KnowledgeRef/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.RemoteOptions/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.StreamingAssetSource/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.RemoteSource/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.StaticCatalog/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.StreamItem/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeBatch/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeBatchData/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeBounds/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeQuery/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeSchema/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeFact/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeRelation/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeSpatialSelection/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeSnapshot/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeData/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.KnowledgeAssetOrigin/</loc></url>
-  <url><loc>https://hxn.dev/api/hxn-assets/hxn.assets.knowledge.MemoryKnowledgeSink/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.Knowledge/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeBatch/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeBatchData/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeBounds/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeRevisions/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeSink/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeGraph/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeQuery/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeRef/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeSchema/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeFact/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeRelation/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeSpatialSelection/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeSnapshot/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeData/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeAssetOrigin/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.KnowledgeTracker/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.MemoryKnowledgeSink/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.native.GraphBackend/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-graphdb/hxn.graphdb.native.GraphBackendWeak/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-text/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-text/hxn.text.AtlasKind/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-text/hxn.text.AtlasUpdate/</loc></url>
@@ -224,24 +229,37 @@
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Backend/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Resource/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.BindGroup/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Blend/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.BlendFactor/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.BlendOperation/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Buffer/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.BufferUsage/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Command/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.PassTargets/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Step/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.CommandEncoder/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.CompareFunction/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.ComputePass/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Pipeline/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.ComputePipeline/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.BufferDescriptor/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.TextureDescriptor/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.TextureRegion/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.SamplerDescriptor/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.ComputePipelineDescriptor/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.VertexAttribute/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.VertexBufferLayout/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.BlendComponent/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.BlendState/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.ColorTargetState/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.DepthState/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.RenderPipelineDescriptor/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.BindGroupEntry/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.BindGroupDescriptor/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Color/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.ColorAttachment/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.DepthAttachment/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.RenderPassDescriptor/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Feature/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Features/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.Filter/</loc></url>
@@ -268,11 +286,14 @@
   <url><loc>https://hxn.dev/api/hxn-gpu/hxn.gpu.VertexFormat/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.AddressMode/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.Blend/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.Buffer/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.ColorTarget/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.CommandBuffer/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.CommandQueue/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.ComputeEncoder/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.ComputePipeline/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.DepthState/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.Device/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.Drawable/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.Filter/</loc></url>
@@ -284,6 +305,7 @@
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.Primitive/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.RenderEncoder/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.RenderPipeline/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.RenderTargets/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.Sampler/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.SamplerDescriptor/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-metal/hxn.gpu.metal.Shaders/</loc></url>
@@ -297,9 +319,12 @@
   <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.Access/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.AddressMode/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.Attachments/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.BindPoint/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.Blend/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.Buffer/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.BufferUsage/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.ColorTarget/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.CommandBuffer/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.DescriptorSet/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-vulkan/hxn.gpu.vulkan.DescriptorType/</loc></url>
@@ -331,7 +356,9 @@
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.Access/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.AddressMode/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.BarrierSync/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.Blend/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.Buffer/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.ColorTarget/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.CommandList/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.DescriptorHeap/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.Device/</loc></url>
@@ -344,6 +371,7 @@
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.ParameterKind/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.PipelineState/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.RangeKind/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.RenderTargets/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.RootParameter/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.RootRange/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.RootSignature/</loc></url>
@@ -357,6 +385,7 @@
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.VertexAttribute/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-d3d12/hxn.gpu.d3d12.Visibility/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-gles/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-gles/hxn.gpu.gles.Blend/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-gles/hxn.gpu.gles.Buffer/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-gles/hxn.gpu.gles.BufferTarget/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-gles/hxn.gpu.gles.ClearBits/</loc></url>
@@ -381,8 +410,10 @@
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.BindGroupEntries/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.BindGroupLayouts/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.BindingKind/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.Blend/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.Buffer/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.BufferUsage/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.ColorTarget/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.CommandEncoder/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.ComputePass/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.ComputePipeline/</loc></url>
@@ -396,6 +427,7 @@
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.PipelineLayout/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.RenderPass/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.RenderPipeline/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.RenderTargets/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.SampleType/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.Sampler/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.ShaderModule/</loc></url>
@@ -407,9 +439,11 @@
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.TextureUsage/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.Topology/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.VertexAttribute/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.VertexBuffer/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.VertexFormat/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgpu/hxn.gpu.webgpu.ViewDimension/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgl2/</loc></url>
+  <url><loc>https://hxn.dev/api/hxn-gpu-webgl2/hxn.gpu.webgl2.Blend/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgl2/hxn.gpu.webgl2.Buffer/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgl2/hxn.gpu.webgl2.BufferTarget/</loc></url>
   <url><loc>https://hxn.dev/api/hxn-gpu-webgl2/hxn.gpu.webgl2.ClearBits/</loc></url>

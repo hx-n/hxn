@@ -46,9 +46,16 @@
     {
       "name": "hxn-assets",
       "type": "skill-md",
-      "description": "Use or change hxn-assets typed embedded and dynamic values, metadata catalogs, HTTP/WS streams, content identity, byte caching, semantic knowledge metadata and the hxn assets CLI.",
+      "description": "Use or change hxn-assets typed embedded and dynamic values, metadata catalogs, HTTP/WS streams, content identity, byte caching and the hxn assets CLI.",
       "url": "/.well-known/agent-skills/hxn-assets/SKILL.md",
-      "digest": "sha256:4627027d5bb29c10404febf681d1fb139ba55c88a2d113ab99f7f3b3695cac36"
+      "digest": "sha256:1dd8f12985ebe38d8351d23869f43edcc817c9e7cbacd175eb8dd9940eb55707"
+    },
+    {
+      "name": "hxn-graphdb",
+      "type": "skill-md",
+      "description": "Use or change hxn-graphdb, the embedded graph database for Haxe on KyuGraph. Covers knowledge metadata, snapshots, @:tracked values and the tracker, publication, Cypher queries, checkpoints and the query engines.",
+      "url": "/.well-known/agent-skills/hxn-graphdb/SKILL.md",
+      "digest": "sha256:a00b4161e0b7b023e25937148eab04c9121be3d0ee32518f45d4d858fac02560"
     },
     {
       "name": "hxn-text",
