@@ -11,10 +11,13 @@ programs use it with `-lib <library>` and need no Rust source.
 unit. A static library then holds only the code that its exported functions
 reach, instead of every object of its dependencies and of Rust's standard
 library. The standard library is then part of the library's own object, and
-some of its symbols stay global, such as `rust_eh_personality`. hxn adds the
-suffix `.hxn.<library>` to each of them, so that two libraries link into one
-program. It renames them with `llvm-objcopy` from the Rust toolchain. Install
-that tool with `rustup component add llvm-tools`. A wasm binding is built
+some of its symbols stay global. hxn adds the suffix `.hxn.<library>` to each
+of them, so that two libraries link into one program. Other objects in the
+archive, such as `compiler_builtins`, refer to some of these symbols, for
+example `rust_eh_personality`. Those symbols keep their name and become weak,
+so the program keeps one definition of each. hxn changes the symbols with
+`llvm-objcopy` from the Rust toolchain. Install that tool with
+`rustup component add llvm-tools`. A wasm binding is built
 without link-time optimization, because `llvm-objcopy` cannot rename the
 symbols of a wasm object. Each threaded wasm library compiles its own copy of
 the standard library from source, and two copies define some of the same

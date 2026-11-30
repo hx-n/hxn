@@ -570,8 +570,11 @@ fn rust_internal(symbol: &str, apple: bool) -> bool {
 // its symbols stay global, such as `rust_eh_personality`. Two such libraries
 // in one program would define them twice. Each one global and defined in that
 // object gets the suffix `.hxn.<library>`, so each library keeps its own.
-// Only that member is rewritten: a Windows archive also holds short import
-// objects, which llvm-objcopy cannot read.
+// The archive's other Rust objects, such as compiler_builtins, refer to some
+// of them, and llvm-objcopy does not rename a reference in a Mach-O object.
+// Those keep their name and become weak, so the program keeps one of them.
+// Only the adapter's objects are rewritten: a Windows archive also holds
+// short import objects, which llvm-objcopy cannot read.
 fn rename_std_symbols(archive: &Path, library: &str, target: Target) -> Result<(), String> {
     let apple = target
         .cross
@@ -606,6 +609,13 @@ fn rename_std_symbols(archive: &Path, library: &str, target: Target) -> Result<(
         .current_dir(&work))?;
     let nm = llvm_tool("llvm-nm")?;
     let objcopy = llvm_tool("llvm-objcopy")?;
+    let listed = printed(
+        Command::new(&nm)
+            .args(["--undefined-only", "--print-file-name", "--format=posix"])
+            .arg(&archive),
+    )
+    .ok_or_else(|| format!("llvm-nm could not read {}", archive.display()))?;
+    let referred = referred_elsewhere(&listed, &text(&archive), &own);
     let mut changed = Vec::new();
     for member in own {
         let object = work.join(member);
@@ -615,22 +625,30 @@ fn rename_std_symbols(archive: &Path, library: &str, target: Target) -> Result<(
                 .arg(&object),
         )
         .ok_or_else(|| format!("llvm-nm could not read {}", object.display()))?;
-        let renames: String = listed
+        let symbols: std::collections::BTreeSet<&str> = listed
             .lines()
             .map(str::trim)
             .filter(|line| !line.is_empty() && !line.ends_with(':'))
             .filter(|symbol| rust_internal(symbol, apple))
-            .collect::<std::collections::BTreeSet<&str>>()
-            .iter()
-            .map(|symbol| format!("{symbol} {symbol}.hxn.{library}\n"))
             .collect();
-        if renames.is_empty() {
+        if symbols.is_empty() {
             continue;
         }
+        let renames: String = symbols
+            .iter()
+            .filter(|symbol| !referred.contains(**symbol))
+            .map(|symbol| format!("{symbol} {symbol}.hxn.{library}\n"))
+            .collect();
         let list = work.join(format!("{member}.renames"));
         write(&list, &renames)?;
         run(Command::new(&objcopy)
             .arg(format!("--redefine-syms={}", text(&list)))
+            .args(
+                symbols
+                    .iter()
+                    .filter(|symbol| referred.contains(**symbol))
+                    .map(|symbol| format!("--weaken-symbol={symbol}")),
+            )
             .arg(&object))?;
         changed.push(member);
     }
@@ -644,6 +662,34 @@ fn rename_std_symbols(archive: &Path, library: &str, target: Target) -> Result<(
     }
     let _ = std::fs::remove_dir_all(&work);
     Ok(())
+}
+
+// The symbols that the Rust objects of an archive, other than `own`, refer
+// to without defining them. Reads `llvm-nm --print-file-name --format=posix`
+// lines of the form `<archive>[<member>]: <symbol> U ...`.
+fn referred_elsewhere(
+    listed: &str,
+    archive: &str,
+    own: &[&str],
+) -> std::collections::BTreeSet<String> {
+    let prefix = format!("{archive}[");
+    let mut symbols = std::collections::BTreeSet::new();
+    for line in listed.lines() {
+        let Some((member, rest)) = line
+            .strip_prefix(&prefix)
+            .and_then(|rest| rest.split_once("]: "))
+        else {
+            continue;
+        };
+        let mut fields = rest.split_whitespace();
+        if let (Some(symbol), Some("U" | "w" | "v")) = (fields.next(), fields.next())
+            && member.ends_with(".rcgu.o")
+            && !own.contains(&member)
+        {
+            symbols.insert(symbol.to_string());
+        }
+    }
+    symbols
 }
 
 // An LLVM tool of the current Rust toolchain, from its `llvm-tools`
@@ -1308,6 +1354,25 @@ mod tests {
         assert_eq!(emscripten.name(), "cpp-wasm");
         assert_eq!(emscripten.triple(), Some("wasm32-unknown-emscripten"));
         assert_eq!(artifact("greeter", emscripten), "libgreeter_cpp.a");
+    }
+
+    #[test]
+    fn finds_what_the_other_rust_objects_refer_to() {
+        let listed = concat!(
+            "/o/libfile_cpp.a[compiler_builtins-af19.compiler_builtins.e732-cgu.000.rcgu.o]: _rust_eh_personality U 0 0\n",
+            "/o/libfile_cpp.a[file_cpp-87ea.file_cpp.1f12-cgu.0.rcgu.o]: _own_reference U 0 0\n",
+            "/o/libfile_cpp.a[kernel32.dll]: _import U 0 0\n",
+            "/o/libfile_cpp.a[compiler_builtins-af19.compiler_builtins.e732-cgu.002.rcgu.o]: no symbols\n",
+        );
+        let referred = referred_elsewhere(
+            listed,
+            "/o/libfile_cpp.a",
+            &["file_cpp-87ea.file_cpp.1f12-cgu.0.rcgu.o"],
+        );
+        assert!(referred.contains("_rust_eh_personality"));
+        assert!(!referred.contains("_own_reference"));
+        assert!(!referred.contains("_import"));
+        assert!(!referred.contains("no"));
     }
 
     #[test]

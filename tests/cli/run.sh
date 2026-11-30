@@ -240,6 +240,20 @@ EOF
 		fi
 		"$hxn" package "${flags[@]}" --release --out "$work/greeter-$variant"
 		(cd "$work/farewell" && "$hxn" package "${flags[@]}" ${other[@]+"${other[@]}"} --out "$work/farewell-$variant")
+		# Every symbol that an object of the release archive refers to is
+		# still defined under that name, and not only with the library's suffix.
+		if [ "$runtime" = cpp ]; then
+			nm="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-nm"
+			while IFS= read -r archive; do
+				missing="$(comm -12 \
+					<("$nm" --undefined-only --format=just-symbols "$archive" 2>/dev/null | sort -u) \
+					<("$nm" --defined-only --format=just-symbols "$archive" 2>/dev/null | sed -n 's/\.hxn\.greeter$//p' | sort -u))"
+				if [ -n "$missing" ]; then
+					echo "FAILED: $archive refers to symbols it defines only with a suffix: $missing" >&2
+					exit 1
+				fi
+			done < <(find "$work/greeter-$variant/native" -name '*.a' -o -name '*.lib')
+		fi
 		(
 			cd "$work/both"
 			rm -rf out
