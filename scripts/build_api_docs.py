@@ -241,6 +241,14 @@ def dedent(text):
     return '\n'.join([lines[0].strip()] + [l[indent:] for l in lines[1:]])
 
 
+# Whether the page of type `t` has an anchor for `field`: a member of the
+# type, or of the anonymous structure a typedef names.
+def has_member(t, field):
+    node = t['node']
+    structures = [node] + [c for c in node if c.tag == 'a']
+    return any(c.tag == field for s in structures for c in s)
+
+
 def inline(text, linker):
     out = []
     for i, part in enumerate(re.split(r'(`[^`]+`)', text)):
@@ -250,7 +258,7 @@ def inline(text, linker):
             owner, _, field = re.sub(r'\(\)$', '', code).rpartition('.')
             if target:
                 out.append(f'<a href="{type_url(target)}"><code>{escape(code)}</code></a>')
-            elif owner and linker.find(owner) and re.fullmatch(r'\w+', field):
+            elif owner and linker.find(owner) and re.fullmatch(r'\w+', field) and has_member(linker.find(owner), field):
                 out.append(f'<a href="{type_url(linker.find(owner))}#{escape(field)}"><code>{escape(code)}</code></a>')
             else:
                 out.append(f'<code>{escape(code)}</code>')
@@ -455,10 +463,12 @@ def type_body(t, linker):
     node, kind = t['node'], t['kind']
     sections, toc = [], []
 
+    # A section's id has a hyphen, which no Haxe name has, so it cannot clash
+    # with the anchor of a member.
     def section(key, title, html):
         if html:
-            toc.append(f'<a href="#{key}">{title}</a>')
-            sections.append(f'<section class="lesson-section" id="{key}"><h2>{title}</h2>{html}</section>')
+            toc.append(f'<a href="#section-{key}">{title}</a>')
+            sections.append(f'<section class="lesson-section" id="section-{key}"><h2>{title}</h2>{html}</section>')
 
     facts = []
     params = node.get('params')
