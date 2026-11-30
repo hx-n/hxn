@@ -1,1 +1,1 @@
-{"author":{"id":"585844baa6074d44d241f46aa7c9f21ff46653adf617d7f070fbfe327626c989"},"ops":[{"type":3,"timestamp":1796028442,"nonce":"0Ee5UpOh4+yeGyEWak2USpIDiYc=","message":"Landed in ac165b61e1ca8a8c3203493143f554e3147152c3 and released in hxn 0.3.17 (2c9729f6b28122da5bb841f5a2809ec817827ab4). hxn-file 0.3.2 and hxn-graphdb pick it up.","files":null}]}
+{"author":{"id":"585844baa6074d44d241f46aa7c9f21ff46653adf617d7f070fbfe327626c989"},"ops":[{"type":4,"timestamp":1796028442,"nonce":"DwuQpoWFYrCXpvelHhyGWDKNLR4=","status":2}]}
