@@ -560,6 +560,7 @@ fn rust_internal(symbol: &str, apple: bool) -> bool {
                     .all(|b| b.is_ascii_hexdigit())
         });
     !symbol.contains(".hxn.")
+        && !symbol.contains("$hxn$")
         && (bare.starts_with("_R")
             || legacy
             || bare.starts_with("rust_")
@@ -575,12 +576,17 @@ fn rust_internal(symbol: &str, apple: bool) -> bool {
 // Those keep their name and become weak, so the program keeps one of them.
 // Only the adapter's objects are rewritten: a Windows archive also holds
 // short import objects, which llvm-objcopy cannot read.
+// On Windows, a `/INCLUDE:` linker directive in `.drectve` names some of
+// them, such as a `#[used]` static. The directive must name the new symbol,
+// and llvm-objcopy rewrites the section only at its old size, so each of
+// those gets a new name of the same length.
 fn rename_std_symbols(archive: &Path, library: &str, target: Target) -> Result<(), String> {
     let apple = target
         .cross
         .map_or(cfg!(target_vendor = "apple"), |triple| {
             triple.contains("apple")
         });
+    let coff = target.windows() && !target.wasm;
     let ar = llvm_tool("llvm-ar")?;
     let members = printed(Command::new(&ar).arg("t").arg(archive))
         .ok_or_else(|| format!("llvm-ar could not read {}", archive.display()))?;
@@ -634,22 +640,52 @@ fn rename_std_symbols(archive: &Path, library: &str, target: Target) -> Result<(
         if symbols.is_empty() {
             continue;
         }
-        let renames: String = symbols
+        let section = work.join(format!("{member}.drectve"));
+        let directives = if coff
+            && Command::new(&objcopy)
+                .arg(format!("--dump-section=.drectve={}", text(&section)))
+                .arg(&object)
+                .output()
+                .is_ok_and(|output| output.status.success())
+        {
+            std::fs::read(&section).map_err(|error| format!("{}: {error}", section.display()))?
+        } else {
+            Vec::new()
+        };
+        let included = included_symbols(&directives);
+        let renamed: Vec<(&str, String)> = symbols
             .iter()
             .filter(|symbol| !referred.contains(**symbol))
-            .map(|symbol| format!("{symbol} {symbol}.hxn.{library}\n"))
+            .filter_map(|symbol| {
+                if included.contains(*symbol) {
+                    same_length(symbol, library).map(|name| (*symbol, name))
+                } else {
+                    Some((*symbol, format!("{symbol}.hxn.{library}")))
+                }
+            })
+            .collect();
+        let renames: String = renamed
+            .iter()
+            .map(|(symbol, name)| format!("{symbol} {name}\n"))
             .collect();
         let list = work.join(format!("{member}.renames"));
         write(&list, &renames)?;
-        run(Command::new(&objcopy)
+        let mut objcopy_run = Command::new(&objcopy);
+        objcopy_run
             .arg(format!("--redefine-syms={}", text(&list)))
             .args(
                 symbols
                     .iter()
                     .filter(|symbol| referred.contains(**symbol))
                     .map(|symbol| format!("--weaken-symbol={symbol}")),
-            )
-            .arg(&object))?;
+            );
+        let rewritten = rewrite_directives(&directives, &renamed);
+        if rewritten != directives {
+            std::fs::write(&section, &rewritten)
+                .map_err(|error| format!("{}: {error}", section.display()))?;
+            objcopy_run.arg(format!("--update-section=.drectve={}", text(&section)));
+        }
+        run(objcopy_run.arg(&object))?;
         changed.push(member);
     }
     // `r` replaces each member in its place, and rewrites the symbol table.
@@ -662,6 +698,64 @@ fn rename_std_symbols(archive: &Path, library: &str, target: Target) -> Result<(
     }
     let _ = std::fs::remove_dir_all(&work);
     Ok(())
+}
+
+// The symbols that the `/INCLUDE:` directives of a `.drectve` section name.
+fn included_symbols(directives: &[u8]) -> std::collections::BTreeSet<String> {
+    String::from_utf8_lossy(directives)
+        .split(|c: char| c.is_whitespace() || c == '\0')
+        .filter_map(|word| {
+            let lower = word.to_ascii_lowercase();
+            let rest = lower
+                .strip_prefix("/include:")
+                .or_else(|| lower.strip_prefix("-include:"))?;
+            let name = &word[word.len() - rest.len()..];
+            Some(name.trim_matches('"').to_string())
+        })
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
+// `symbol` with its end replaced by a mark and a hash of the library and the
+// symbol, so that a directive naming it keeps its length. None when the
+// symbol is too short to hold the mark.
+fn same_length(symbol: &str, library: &str) -> Option<String> {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in library.bytes().chain([0]).chain(symbol.bytes()) {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+    }
+    let tail = format!("$hxn${:011x}", hash & 0x0fff_ffff_ffff);
+    let keep = symbol
+        .len()
+        .checked_sub(tail.len())
+        .filter(|&keep| keep > 8)?;
+    symbol
+        .is_char_boundary(keep)
+        .then(|| format!("{}{tail}", &symbol[..keep]))
+}
+
+// `directives` with each renamed symbol that has a name of the same length
+// replaced where it stands as a whole word.
+fn rewrite_directives(directives: &[u8], renamed: &[(&str, String)]) -> Vec<u8> {
+    let mut out = directives.to_vec();
+    for (symbol, name) in renamed {
+        let (from, to) = (symbol.as_bytes(), name.as_bytes());
+        if from.len() != to.len() {
+            continue;
+        }
+        let mut at = 0;
+        while let Some(found) = out[at..].windows(from.len()).position(|w| w == from) {
+            let start = at + found;
+            let end = start + from.len();
+            let before = start == 0 || matches!(out[start - 1], b':' | b'"');
+            let after = end == out.len() || matches!(out[end], b' ' | b'"' | b'\0' | b'\t' | b'\n');
+            if before && after {
+                out[start..end].copy_from_slice(to);
+            }
+            at = end;
+        }
+    }
+    out
 }
 
 // The symbols that the Rust objects of an archive, other than `own`, refer
@@ -1394,5 +1488,25 @@ mod tests {
             assert!(!rust_internal(symbol, false), "{symbol}");
         }
         assert!(!rust_internal("_hxn_greeter_hello", true));
+    }
+
+    #[test]
+    fn a_symbol_that_a_directive_includes_keeps_its_length() {
+        let symbol = "_RNvNvNtNtNtCskCAx6KpoGV6_5winit13platform_impl7windows10event_loop14main_thread_id19INIT_MAIN_THREAD_ID";
+        let directives = format!(" /INCLUDE:{symbol} /INCLUDE:\"{symbol}x\" /EXPORT:other\0");
+        assert_eq!(
+            included_symbols(directives.as_bytes()),
+            [symbol.to_string(), format!("{symbol}x")].into()
+        );
+        let name = same_length(symbol, "xwindow").unwrap();
+        assert_eq!(name.len(), symbol.len());
+        assert_ne!(name, same_length(symbol, "audio").unwrap());
+        assert!(!rust_internal(&name, false));
+        assert_eq!(same_length("_Rshort", "xwindow"), None);
+        let rewritten = rewrite_directives(directives.as_bytes(), &[(symbol, name.clone())]);
+        assert_eq!(
+            String::from_utf8(rewritten).unwrap(),
+            format!(" /INCLUDE:{name} /INCLUDE:\"{symbol}x\" /EXPORT:other\0")
+        );
     }
 }
