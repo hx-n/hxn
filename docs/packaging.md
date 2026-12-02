@@ -15,7 +15,10 @@ some of its symbols stay global. hxn adds the suffix `.hxn.<library>` to each
 of them, so that two libraries link into one program. Other objects in the
 archive, such as `compiler_builtins`, refer to some of these symbols, for
 example `rust_eh_personality`. Those symbols keep their name and become weak,
-so the program keeps one definition of each. hxn changes the symbols with
+so the program keeps one definition of each. On Windows, a linker directive
+in the object can refer to one of these symbols, for example a `#[used]` static.
+That symbol gets a new name of the same length, and the directive refers to it.
+hxn changes the symbols with
 `llvm-objcopy` from the Rust toolchain. Install that tool with
 `rustup component add llvm-tools`. A wasm binding is built
 without link-time optimization, because `llvm-objcopy` cannot rename the
@@ -61,9 +64,9 @@ hxn's own Haxe classes, `hxn.Bind` among them, are the `hxn` haxelib, which
 this repository is. Every hxn library that a program uses shares one copy. A
 package depends on `hxn` with no version, so haxelib takes the installed
 version or a dev link to a checkout. The package lists the hxn that generated
-it as `hxn.version` in `haxelib.json`. At compile time, `hxn.Bind.lib` stops
-the compile when the hxn in use is older than that version or has another
-minor version.
+it as `hxn.version` in `haxelib.json`. If the hxn in use at compile time is
+older than that version, or has another minor version, `hxn.Bind.lib` stops
+the compile.
 
 ## Additional platforms
 
