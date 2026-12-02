@@ -13,8 +13,8 @@
     "wasm"
   ],
   "description": "The Haxe classes of libraries built with hxn: futures, streams, signals, reactive values, shared logging, atomics, and the macro that binds a packaged library.",
-  "version": "0.3.17",
-  "releasenote": "Release libraries link on macOS and iOS when a program needs Rust compiler builtins: the standard-library symbols that other objects of the archive refer to stay under their names as weak definitions.",
+  "version": "0.3.18",
+  "releasenote": "A package depends on hxn with no version, so haxelib uses a dev link to hxn or the installed version. The package lists the hxn that generated it, and hxn.Bind.lib compares it with the hxn in use.",
   "contributors": [
     "darmie"
   ],
