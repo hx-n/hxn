@@ -13,8 +13,8 @@
     "wasm"
   ],
   "description": "The Haxe classes of libraries built with hxn: futures, streams, signals, reactive values, shared logging, atomics, and the macro that binds a packaged library.",
-  "version": "0.3.18",
-  "releasenote": "A package depends on hxn with no version, so haxelib uses a dev link to hxn or the installed version. The package lists the hxn that generated it, and hxn.Bind.lib compares it with the hxn in use.",
+  "version": "0.3.19",
+  "releasenote": "Release libraries for Windows link when a linker directive in an object refers to a symbol that hxn renames, such as a #[used] static.",
   "contributors": [
     "darmie"
   ],
