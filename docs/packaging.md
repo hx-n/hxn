@@ -55,11 +55,15 @@ must link composed SDKs with their published dependencies before release.
 | `sources/` | The crate's own hand-written Haxe, from its `sources/` directory. |
 | `include/` | C headers and glue. |
 | `native/<triple>/` | Native library for each packaged target. A threaded Emscripten one is under `native/wasm32-unknown-emscripten-threads/`. |
-| `haxelib.json`, `extraParams.hxml` | Metadata, the dependency on `hxn`, and automatic `hxn.Bind.lib` setup, then the library's `init` macros. |
+| `haxelib.json`, `extraParams.hxml` | Metadata, the hxn version that generated the package, the dependency on `hxn`, and automatic `hxn.Bind.lib` setup, then the library's `init` macros. |
 
 hxn's own Haxe classes, `hxn.Bind` among them, are the `hxn` haxelib, which
-this repository is. A package depends on it at the version of hxn that
-generated it, so every hxn library a program uses shares one copy.
+this repository is. Every hxn library that a program uses shares one copy. A
+package depends on `hxn` with no version, so haxelib takes the installed
+version or a dev link to a checkout. The package lists the hxn that generated
+it as `hxn.version` in `haxelib.json`. At compile time, `hxn.Bind.lib` stops
+the compile when the hxn in use is older than that version or has another
+minor version.
 
 ## Additional platforms
 

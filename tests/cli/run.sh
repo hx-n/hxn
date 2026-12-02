@@ -279,9 +279,7 @@ fi
 # A Haxe program with no crate of its own: a program file names the
 # installed package with -lib, and `hxn run` and `hxn check` compile and run
 # it. The package and hxn are installed in a haxelib repository of the
-# program's directory. The package depends on this version of hxn, which a
-# dev link does not satisfy, so hxn is installed with the layout that
-# `haxelib install` gives.
+# program's directory, hxn as a dev link to this checkout.
 mkdir "$work/file"
 # The repository hides the global one, which holds hxcpp.
 hxcpp="$(haxelib libpath hxcpp 2>/dev/null || true)"
@@ -291,11 +289,7 @@ hxcpp="$(haxelib libpath hxcpp 2>/dev/null || true)"
 	if [ -n "$hxcpp" ]; then
 		haxelib dev hxcpp "$hxcpp" >/dev/null
 	fi
-	version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$root/haxelib.json")"
-	installed=".haxelib/hxn/${version//./,}"
-	mkdir -p "$installed"
-	cp -R "$root/haxe" "$root/haxelib.json" "$installed/"
-	printf '%s' "$version" >.haxelib/hxn/.current
+	haxelib dev hxn "$root" >/dev/null
 	haxelib dev greeter "$work/package" >/dev/null
 	# Git Bash converts paths in the arguments of a Windows program, not in a
 	# file it reads, so the class path is written in Windows form there.
