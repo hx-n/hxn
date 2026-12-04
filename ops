@@ -1,1 +1,1 @@
-{"author":{"id":"585844baa6074d44d241f46aa7c9f21ff46653adf617d7f070fbfe327626c989"},"ops":[{"type":3,"timestamp":1796366681,"nonce":"Cls1SB13MBFdm7/A9vNA4fAstWk=","message":"Released in hxn-gpu-vulkan 0.3.6. The GLES and D3D12 drivers still start a thread for each submit.","files":null}]}
+{"author":{"id":"585844baa6074d44d241f46aa7c9f21ff46653adf617d7f070fbfe327626c989"},"ops":[{"type":3,"timestamp":1796366685,"nonce":"n87UEUxWxyzwFoJTTjInQwvj5XE=","message":"hxn-gpu-vulkan v0.3.6 is 558ca7ccafa1cab8e4e80447fddc198fdc328881.","files":null}]}
