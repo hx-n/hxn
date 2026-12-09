@@ -90,7 +90,7 @@
       "type": "skill-md",
       "description": "Drive the GPU from Haxe through Vulkan with the hxn-gpu-vulkan haxelib (package `hxn.gpu.vulkan`) on Ash, HashLink, hxcpp and CPPIA, on Linux, Windows, Android and macOS through MoltenVK. Use when a Haxe program runs compute shaders or renders with Vulkan, records barriers and image layout transitions, or uses HXSL shaders from hxnsl as SPIR-V.",
       "url": "/.well-known/agent-skills/hxn-gpu-vulkan/SKILL.md",
-      "digest": "sha256:ec515ada12c664fe10831313124f37f176194681bb3ffcd7684ad96cea73a7b4"
+      "digest": "sha256:49a52b37342b93e2e62879a774c2ca75bc3d2e15950da67ebe9871cc415bf167"
     },
     {
       "name": "hxn-gpu-d3d12",

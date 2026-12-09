@@ -28,7 +28,7 @@ ORIGIN = 'https://hxn.dev'
 # to type. hide: type paths left out, as regular expressions. defines: for a
 # binding without a HashLink library for this machine, a platform it has one for.
 LIBRARIES = [
-    dict(name='hxn', version='0.3.19', prefix='hxn.', roots=['--macro', "include('hxn', true, ['hxn.native'])"],
+    dict(name='hxn', version='0.3.20', prefix='hxn.', roots=['--macro', "include('hxn', true, ['hxn.native'])"],
          hide=[r'^hxn\.(Wire|Native|Bind|Handle|TupleMacro)$', r'^hxn\.native\.', r'^hxn\.reactive\.'],
          summary='Shared logging, futures, streams, signals, reactive values, atomics and callbacks: the Haxe classes every hxn library uses.'),
     dict(name='hxn-window', version='0.2.5', prefix='hxn.window.', roots=['--macro', "include('hxn.window')"],
@@ -62,11 +62,11 @@ LIBRARIES = [
          summary='One GPU API over every hxn GPU driver, with features and limits per device and a default backend per platform.'),
     dict(name='hxn-gpu-metal', version='0.2.6', prefix='hxn.gpu.metal.', roots=['--macro', "include('hxn.gpu.metal')"],
          summary='Metal on macOS and iOS: compute and render passes, with hxnsl shaders compiled into Metal libraries.'),
-    dict(name='hxn-gpu-vulkan', version='0.3.5', prefix='hxn.gpu.vulkan.', roots=['--macro', "include('hxn.gpu.vulkan')"],
+    dict(name='hxn-gpu-vulkan', version='0.3.7', prefix='hxn.gpu.vulkan.', roots=['--macro', "include('hxn.gpu.vulkan')"],
          summary='Vulkan on Linux, Windows, Android and macOS: compute, rendering, explicit barriers and swapchains.'),
     dict(name='hxn-gpu-d3d12', version='0.2.4', prefix='hxn.gpu.d3d12.', roots=['--macro', "include('hxn.gpu.d3d12')"], defines=['hxn_triple=x86_64-pc-windows-msvc'],
          summary='Direct3D 12 on Windows: compute, rendering, textures and swapchains, with transitions or enhanced barriers.'),
-    dict(name='hxn-gpu-gles', version='0.3.4', prefix='hxn.gpu.gles.', roots=['--macro', "include('hxn.gpu.gles')"],
+    dict(name='hxn-gpu-gles', version='0.3.5', prefix='hxn.gpu.gles.', roots=['--macro', "include('hxn.gpu.gles')"],
          summary='OpenGL ES 3.0 over EGL on Android, Linux, macOS and Windows: rendering, textures and windows.'),
     dict(name='hxn-gpu-webgpu', version='0.3.7', prefix='hxn.gpu.webgpu.', roots=['--macro', "include('hxn.gpu.webgpu')"], defines=['wasm', 'hxn_threads'],
          summary='WebGPU in the browser, on hxcpp and Ash compiled to wasm: compute, rendering and the web page\'s canvas.'),
