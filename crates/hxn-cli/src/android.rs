@@ -135,18 +135,15 @@ impl Sdk {
             )
         })?;
         let platform = newest(&sdk.join("platforms"), |dir| {
-            dir.join("android.jar").is_file()
+            platform_level(dir).is_some() && dir.join("android.jar").is_file()
         })
         .ok_or_else(|| {
             format!(
-                "hxn found no platform in {}",
+                "hxn found no released platform in {}",
                 sdk.join("platforms").display()
             )
         })?;
-        let level = platform
-            .file_name()
-            .and_then(|name| name.to_str()?.strip_prefix("android-")?.parse().ok())
-            .ok_or_else(|| format!("{}: not a platform level", platform.display()))?;
+        let level = platform_level(&platform).unwrap_or(MIN_API);
         Ok(Sdk {
             aapt: tools.join(exe("aapt")),
             zipalign: tools.join(exe("zipalign")),
@@ -158,6 +155,18 @@ impl Sdk {
 }
 
 // The directory in `dir` with the highest version in its name that `fits` accepts.
+/// The API level of a released platform's directory: `android-36` or `android-36.1` is 36.
+/// A preview, such as `android-37.2-beta3`, has none.
+fn platform_level(dir: &Path) -> Option<u32> {
+    let name = dir.file_name()?.to_str()?.strip_prefix("android-")?;
+    let (major, minor) = name.split_once('.').unwrap_or((name, "0"));
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    if !digits(major) || !digits(minor) {
+        return None;
+    }
+    major.parse().ok()
+}
+
 fn newest(dir: &Path, fits: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     let version = |path: &Path| -> Vec<u32> {
         path.file_name()
@@ -381,6 +390,18 @@ fn run(command: &mut Command) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn platform_levels() {
+        let level = |name: &str| platform_level(&Path::new("platforms").join(name));
+        assert_eq!(level("android-34"), Some(34));
+        assert_eq!(level("android-36.1"), Some(36));
+        assert_eq!(level("android-37.2-beta3"), None);
+        assert_eq!(level("android-CANARY"), None);
+        assert_eq!(level("android-"), None);
+        assert_eq!(level("android-36."), None);
+        assert_eq!(level("sources-34"), None);
+    }
 
     // An archive with a GNU symbol table that lists `names`.
     fn archive(names: &[&str]) -> Vec<u8> {
