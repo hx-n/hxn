@@ -1,1 +1,1 @@
-{"author":{"id":"585844baa6074d44d241f46aa7c9f21ff46653adf617d7f070fbfe327626c989"},"ops":[{"type":3,"timestamp":1796836872,"nonce":"DMiv0NWXYHkvn/Gv6GaxVKXwcJk=","message":"Released in hxn-gpu-vulkan 0.3.7 (ac6f710, tag v0.3.7 at 772c9ca). CI passed on 772c9ca, and hxnme uses 0.3.7 from 5991108.","files":null}]}
+{"author":{"id":"585844baa6074d44d241f46aa7c9f21ff46653adf617d7f070fbfe327626c989"},"ops":[{"type":4,"timestamp":1796836872,"nonce":"nq7/3nWHZsnJtJHWDq+3wJLWZQI=","status":2}]}
