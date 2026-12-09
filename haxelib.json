@@ -13,8 +13,8 @@
     "wasm"
   ],
   "description": "The Haxe classes of libraries built with hxn: futures, streams, signals, reactive values, shared logging, atomics, and the macro that binds a packaged library.",
-  "version": "0.3.19",
-  "releasenote": "Release libraries for Windows link when a linker directive in an object refers to a symbol that hxn renames, such as a #[used] static.",
+  "version": "0.3.20",
+  "releasenote": "hxn build makes an APK when the Android SDK also holds a preview platform, such as android-37.2-beta3: the manifest targets the newest released platform.",
   "contributors": [
     "darmie"
   ],

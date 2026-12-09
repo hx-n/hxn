@@ -2,7 +2,7 @@
   "inputs": [
     {
       "path": "Cargo.lock",
-      "sha256": "28dc574090d08d1c14d410ee39425ba39806bb71e0ed280e3e36589427a61c6c"
+      "sha256": "a583f93b3232b6332fd2174057cdca2a8875659b7c33fde5b3e26fb6e3a0b174"
     },
     {
       "path": "crates/hxn/Cargo.toml",
@@ -38,31 +38,31 @@
     },
     {
       "path": "examples/document/Cargo.toml",
-      "sha256": "d82c7f129bec2186beb0772156507236584047a1c37cb74e17164ec640be4098"
+      "sha256": "571c08742cd1c84fe0f958e2c4fca65d50a8001edfcb292d80fc3a981916ab9e"
     },
     {
       "path": "examples/downloads/Cargo.toml",
-      "sha256": "f985b8e89fb93921ea7f11ef7ffae23b48566a6bebab5a7bdcf7a22a4d34291f"
+      "sha256": "91faab4391c2f69a6c01d92044888a42df28ec39bb481d5596409446274abe7f"
     },
     {
       "path": "examples/greeter/Cargo.toml",
-      "sha256": "f2c21a729ea7e850e34aa128293d69d0243dfaca9d910e0d55bf72c8e402cc68"
+      "sha256": "521d92418098aa8671efbbbcc96ec2ef4d2a6197a7ce1bbf0f8090396bd4941b"
     },
     {
       "path": "examples/pantry/Cargo.toml",
-      "sha256": "9410e46254d55113227fa739f8badc17f6fb7ca0725e23a03c3944cab7903485"
+      "sha256": "777ea3f70e4dc65cc522fd77a7b317a565df7e9e878a676703c8727ea2f554fb"
     },
     {
       "path": "examples/picture/Cargo.toml",
-      "sha256": "ff3e5d8432a7eb69f99cf466f05a49c330d65353960e6a116c22de45f1e80760"
+      "sha256": "8239e4c2919b83d6ac259001ddd7c428dc467c0e73ad67fbb219f24559956b4b"
     },
     {
       "path": "examples/primes/Cargo.toml",
-      "sha256": "66e0ce0f988666f2e6e3dcb5c78b273227d142be03a21f1500755a78e413903a"
+      "sha256": "f460ceccc5a15495ab3a3810bc4b2a3c20ce80a8d082f95c625f3923546a006f"
     },
     {
       "path": "examples/thermostat/Cargo.toml",
-      "sha256": "220b1089603cc328e4de20d35ef9e97d9477e5b169478c6f365f69fe530fc048"
+      "sha256": "65cb8ce4451f05856dea39506a969a8a340197d3aa30a29817b96e2a68318105"
     },
     {
       "path": "tests/counter/c/Cargo.toml",
