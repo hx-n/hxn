@@ -94,21 +94,36 @@ struct Sdk {
     level: u32,
 }
 
+// The directories where an Android SDK is looked for, in order: the environment's,
+// then where Android Studio installs it.
+fn sdk_candidates() -> impl Iterator<Item = PathBuf> {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
+    [
+        std::env::var_os("ANDROID_HOME").map(PathBuf::from),
+        std::env::var_os("ANDROID_SDK_ROOT").map(PathBuf::from),
+        home.as_ref().map(|home| home.join("Library/Android/sdk")),
+        home.as_ref().map(|home| home.join("Android/Sdk")),
+        std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("Android/Sdk")),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// The newest NDK in the Android SDK, which hxcpp builds with when
+/// `ANDROID_NDK_ROOT` is not set.
+pub fn ndk() -> Option<PathBuf> {
+    sdk_candidates().find_map(|sdk| {
+        newest(&sdk.join("ndk"), |dir| {
+            dir.join("source.properties").is_file() && dir.join("toolchains/llvm").is_dir()
+        })
+    })
+}
+
 impl Sdk {
     fn find() -> Result<Sdk, String> {
-        let home = std::env::var_os("HOME")
-            .or_else(|| std::env::var_os("USERPROFILE"))
-            .map(PathBuf::from);
-        let candidates = [
-            std::env::var_os("ANDROID_HOME").map(PathBuf::from),
-            std::env::var_os("ANDROID_SDK_ROOT").map(PathBuf::from),
-            home.as_ref().map(|home| home.join("Library/Android/sdk")),
-            home.as_ref().map(|home| home.join("Android/Sdk")),
-            std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("Android/Sdk")),
-        ];
-        let sdk = candidates
-            .into_iter()
-            .flatten()
+        let sdk = sdk_candidates()
             .find(|dir| dir.join("build-tools").is_dir() && dir.join("platforms").is_dir())
             .ok_or("hxn found no Android SDK with build-tools and a platform: set ANDROID_HOME")?;
         let exe = |name: &str| {

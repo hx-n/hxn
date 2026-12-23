@@ -26,8 +26,8 @@ features.
 | hxcpp | Static C adapter and C++ glue, with threads. |
 | CPPIA | Script in an hxcpp host built with `-D scriptable` and DCE off. |
 | hxcpp wasm | C adapter compiled with Emscripten; threads with `--threads`, on Emscripten's pthreads; no forced GC. Requires wasm-exception-compatible hxcpp. |
-| hxcpp / iOS | Rust merged into the app's static library. Examples tested on simulator only; panics untested. |
-| hxcpp / Android | Rust linked into the shared library; output through logcat. Examples tested on emulator only; panics untested. |
+| hxcpp / iOS | Rust merged into the static library, which the app or `hxn build` links into the executable. Examples tested on simulator only; panics untested. |
+| hxcpp / Android | Rust linked into the shared library, with output through logcat, or into the executable that `hxn build` has hxcpp link, with output to standard output. Examples tested on emulator only; panics untested. |
 | Ash / iOS, Android | Rust static library linked into the program with `--native-lib`, with threads. Examples and the generated fixture tested on simulator and emulator only. |
 
 On Windows, HashLink links `libhl.lib` from `HXN_HL_DIR`. hxcpp uses its

@@ -138,9 +138,19 @@ class Bind {
 				Compiler.define('${upper}_INCLUDE', include);
 				Compiler.define('${upper}_LIB', library(['lib${name}_cpp.a', '${name}_cpp.lib']));
 				// What the archive links: system libraries its build scripts named.
+				// For iOS, hxcpp merges the archive into the program's static library and
+				// leaves the link to hxn, which reads this list from the output directory.
 				var link = Path.join([built, "link.xml"]);
-				if (FileSystem.exists(link))
+				var ios = Context.defined("iphoneos") || Context.defined("iphonesim");
+				if (FileSystem.exists(link) && !ios)
 					Compiler.define('${upper}_LINK', link);
+				if (FileSystem.exists(link) && ios)
+					Context.onAfterGenerate(() -> {
+						var dir = FileSystem.absolutePath(Compiler.getOutput());
+						FileSystem.createDirectory(dir);
+						File.saveContent(Path.join([dir, 'lib${name}_cpp.link.xml']),
+							StringTools.replace(File.getContent(link), "${this_dir}", Path.normalize(FileSystem.absolutePath(built))));
+					});
 				// Unless one of these is defined, hxcpp builds 32-bit on
 				// Windows and the host's 64-bit under Emscripten. Neither
 				// matches the library.

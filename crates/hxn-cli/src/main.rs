@@ -89,9 +89,10 @@ is compiled as a script and run by that host.
       Builds the program file for distribution, as build does, and copies
       it into one directory with every file it loads: an app package. For
       `hl`, Ash builds it ahead of time; for `cpp`, it is hxcpp's
-      executable. --target builds it for another desktop triple: Ash builds
-      for each triple it supports, and hxcpp for another machine of this
-      system's kind. The libraries must include that triple. --out names
+      executable. --target builds it for another triple: Ash builds for each
+      triple it supports, and hxcpp for another machine of this system's
+      kind, for Android, and for iOS on a Mac. The libraries must include
+      that triple. --out names
       the directory, by default bin/<file name>/<target>-package.
 
 On build or package, --target cross-compiles the binding for a target
@@ -687,7 +688,9 @@ fn file_program(
     if let Some(triple) = target.cross {
         flags.push(("-D", format!("hxn_triple={triple}")));
         if target.runtime == Runtime::Cpp {
-            flags.push(("-D", hxcpp_machine(triple)?.to_owned()));
+            for define in hxcpp_defines(triple)? {
+                flags.push(("-D", define));
+            }
         }
     }
     let mut ash = Vec::new();
@@ -714,6 +717,13 @@ fn file_program(
         command.arg(program).args(&arguments.rest);
         return Ok(command.into());
     }
+    // An app for iOS gets its bundle identifier from `-D hxn_bundle_id`, which
+    // a build hook or the program file can give.
+    let bundle = defined(&flags, &file.flags, "hxn_bundle_id")
+        .into_iter()
+        .next()
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("dev.hxn.{}", bundle_word(&file.name)));
     match target.runtime {
         Runtime::Hl => {
             let program = out.join("main.hl");
@@ -734,13 +744,6 @@ fn file_program(
                         .is_some_and(|extension| extension == "hdll")
                 })
                 .collect();
-            // An app for iOS gets its bundle identifier from `-D hxn_bundle_id`, which
-            // a build hook or the program file can give.
-            let bundle = defined(&flags, &file.flags, "hxn_bundle_id")
-                .into_iter()
-                .next()
-                .map(str::to_owned)
-                .unwrap_or_else(|| format!("dev.hxn.{}", bundle_word(&file.name)));
             // An app for Android asks for the permissions in `-D hxn_android_permissions`,
             // separated by commas.
             let permissions = defined(&flags, &file.flags, "hxn_android_permissions")
@@ -766,9 +769,25 @@ fn file_program(
         }
         Runtime::Cpp => {
             hxcpp_flags(&mut haxe, target, arguments);
+            if target
+                .cross
+                .is_some_and(|triple| triple.contains("android"))
+                && std::env::var_os("ANDROID_NDK_ROOT").is_none()
+                && let Some(ndk) = android::ndk()
+            {
+                haxe.env("ANDROID_NDK_ROOT", ndk);
+            }
             haxe.arg("-cpp").arg(&out);
             make::run(&mut haxe)?;
-            hxcpp_program(arguments, target, &out, file.executable(), &out)
+            match target.cross {
+                Some(triple) if triple.contains("android") => {
+                    hxcpp_android(arguments, triple, &out, file.executable())
+                }
+                Some(triple) if triple.contains("apple-ios") => {
+                    hxcpp_ios(arguments, triple, &out, file.executable(), &bundle)
+                }
+                _ => hxcpp_program(arguments, target, &out, file.executable(), &out),
+            }
         }
     }
 }
@@ -939,6 +958,9 @@ fn desktop(
     Ok(command.into())
 }
 
+// The oldest iOS that an app hxn writes runs on.
+const IOS_VERSION: &str = "14.0";
+
 // Writes `<executable>.app`, the bundle that iOS installs and starts: the executable, an
 // Info.plist with the identifier `id`, and the files that the program reads next to it.
 // The bundle is signed without an identity, which the simulator accepts.
@@ -978,7 +1000,7 @@ fn app_bundle(executable: &Path, id: &str) -> Result<PathBuf, String> {
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>MinimumOSVersion</key>
-	<string>14.0</string>
+	<string>{IOS_VERSION}</string>
 </dict>
 </plist>
 "#
@@ -1004,6 +1026,8 @@ fn app_bundle(executable: &Path, id: &str) -> Result<PathBuf, String> {
 // that the program reads. The build's inputs and objects, and the apps written from
 // them, stay out.
 fn app_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    // hxcpp writes its sources, objects and configuration into the program's directory.
+    let hxcpp = dir.join("Build.xml").is_file() && dir.join("Options.txt").is_file();
     let mut files = Vec::new();
     for entry in std::fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))? {
         let path = entry
@@ -1017,7 +1041,12 @@ fn app_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
             ".a", ".hl", ".xml", ".o", ".app", ".txt", ".so", ".apk", ".idsig", ".stage",
         ]
         .iter()
-        .any(|ending| file.ends_with(ending));
+        .any(|ending| file.ends_with(ending))
+            || (hxcpp
+                && (["obj", "src", "include"].contains(&file.as_str())
+                    || [".h", ".cpp", ".hash"]
+                        .iter()
+                        .any(|ending| file.ends_with(ending))));
         if !built {
             files.push(PathBuf::from(file));
         }
@@ -1092,17 +1121,26 @@ struct Executable<'a> {
 // `hxn.Bind.lib` copied next to each one, in order and each once. Ash links the
 // archives into the program, so the program's link needs them too.
 fn archive_links(archives: &[PathBuf]) -> Result<Vec<String>, String> {
+    let lists: Vec<PathBuf> = archives
+        .iter()
+        .filter_map(|archive| {
+            let stem = archive.file_stem()?;
+            Some(archive.with_file_name(format!("{}.link.xml", stem.to_string_lossy())))
+        })
+        .collect();
+    list_links(&lists)
+}
+
+// What the link XML files in `lists` link, each library and framework once. A file
+// that does not exist links nothing.
+fn list_links(lists: &[PathBuf]) -> Result<Vec<String>, String> {
     let mut linked: Vec<String> = Vec::new();
-    for archive in archives {
-        let Some(stem) = archive.file_stem() else {
-            continue;
-        };
-        let xml = archive.with_file_name(format!("{}.link.xml", stem.to_string_lossy()));
+    for xml in lists {
         if !xml.is_file() {
             continue;
         }
         let text =
-            std::fs::read_to_string(&xml).map_err(|error| format!("{}: {error}", xml.display()))?;
+            std::fs::read_to_string(xml).map_err(|error| format!("{}: {error}", xml.display()))?;
         let mut framework = false;
         for value in link_values(&text) {
             // `-framework` and its name are two flags, and the pair is kept once.
@@ -1291,9 +1329,46 @@ fn build_program(file: &hxml::Program, arguments: &Arguments) -> Result<u8, Stri
     Ok(0)
 }
 
-// The hxcpp define that selects the machine of a desktop `triple`. hxcpp
-// builds for another machine of this system's kind, not for another system.
-fn hxcpp_machine(triple: &str) -> Result<&'static str, String> {
+// The hxcpp defines that build for `triple`: the platform and the machine.
+// hxcpp builds for another machine of this system's kind, for iOS on a Mac,
+// and for Android with the NDK on any system. For Android, hxcpp links an
+// executable, at the API level of an app, and its output goes to standard
+// output instead of the device log.
+fn hxcpp_defines(triple: &str) -> Result<Vec<String>, String> {
+    let android = triple.contains("android");
+    let machine = match triple.split('-').next() {
+        Some("aarch64") => "HXCPP_ARM64",
+        Some("x86_64") if android => "HXCPP_X86_64",
+        Some("x86_64") => "HXCPP_M64",
+        Some("i686") if android => "HXCPP_X86",
+        Some("i686") => "HXCPP_M32",
+        Some("armv7") if android => "HXCPP_ARMV7",
+        _ => {
+            return Err(format!(
+                "hxn does not know hxcpp's define for the machine of {triple}"
+            ));
+        }
+    };
+    if android {
+        let mut defines = vec![String::from("android"), machine.to_owned()];
+        // Without one of the defines that name a word size, hxcpp builds Android for arm64.
+        if machine == "HXCPP_X86_64" {
+            defines.push(String::from("HXCPP_M64"));
+        }
+        defines.push(String::from("exe_link"));
+        defines.push(format!("HXCPP_ANDROID_PLATFORM={}", android::MIN_API));
+        return Ok(defines);
+    }
+    if triple.contains("apple-ios") {
+        if !cfg!(target_os = "macos") {
+            return Err(format!(
+                "hxcpp builds a program for {triple} only on a Mac: build it there, or with `hl`, which Ash builds for any triple it supports"
+            ));
+        }
+        let simulator = triple.ends_with("-sim") || triple.starts_with("x86_64");
+        let platform = if simulator { "iphonesim" } else { "iphoneos" };
+        return Ok(vec![platform.to_owned(), machine.to_owned()]);
+    }
     let system = if cfg!(target_os = "macos") {
         "apple-darwin"
     } else if cfg!(windows) {
@@ -1301,19 +1376,129 @@ fn hxcpp_machine(triple: &str) -> Result<&'static str, String> {
     } else {
         "linux"
     };
-    if !triple.contains(system) || triple.contains("android") {
+    if !triple.contains(system) {
         return Err(format!(
             "hxcpp builds a program for {triple} only on that system: build it there, or with `hl`, which Ash builds for any triple it supports"
         ));
     }
-    match triple.split('-').next() {
-        Some("x86_64") => Ok("HXCPP_M64"),
-        Some("aarch64") => Ok("HXCPP_ARM64"),
-        Some("i686") => Ok("HXCPP_M32"),
-        _ => Err(format!(
-            "hxn does not know hxcpp's define for the machine of {triple}"
-        )),
-    }
+    Ok(vec![machine.to_owned()])
+}
+
+// The Android executable hxcpp linked in `out`, which it names after the main
+// class and the machine, renamed to `name`. hxcpp links it again on the next build. Returns the command that runs it,
+// which `adb shell` runs on the device.
+fn hxcpp_android(
+    arguments: &Arguments,
+    triple: &str,
+    out: &Path,
+    name: &str,
+) -> Result<Program, String> {
+    let suffix = match triple.split('-').next() {
+        Some("aarch64") => "-64",
+        Some("x86_64") => "-x86_64",
+        Some("i686") => "-x86",
+        _ => "-v7",
+    };
+    let linked = out.join(format!("{name}{suffix}"));
+    let executable = out.join(name);
+    std::fs::rename(&linked, &executable)
+        .map_err(|error| format!("{}: {error}", linked.display()))?;
+    let mut command = Command::new(executable);
+    command.args(&arguments.rest);
+    Ok(command.into())
+}
+
+// Links the static library hxcpp wrote in `out` for iOS into the executable
+// `name`, with an entry point that starts it, and writes the app bundle with
+// the identifier `bundle`. hxcpp merged each library's archive into it, and
+// what each one links is in the `lib<library>_cpp.link.xml` that
+// `hxn.Bind.lib` wrote next to the program.
+fn hxcpp_ios(
+    arguments: &Arguments,
+    triple: &str,
+    out: &Path,
+    name: &str,
+    bundle: &str,
+) -> Result<Program, String> {
+    let simulator = triple.ends_with("-sim") || triple.starts_with("x86_64");
+    let platform = if simulator { "iphonesim" } else { "iphoneos" };
+    let library = std::fs::read_dir(out)
+        .map_err(|error| format!("{}: {error}", out.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .find(|path| {
+            path.file_name()
+                .map(|file| file.to_string_lossy().into_owned())
+                .is_some_and(|file| {
+                    file.starts_with(&format!("lib{name}.{platform}")) && file.ends_with(".a")
+                })
+        })
+        .ok_or_else(|| {
+            format!(
+                "hxcpp wrote no lib{name}.{platform}*.a in {}",
+                out.display()
+            )
+        })?;
+    let mut lists: Vec<PathBuf> = std::fs::read_dir(out)
+        .map_err(|error| format!("{}: {error}", out.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|file| file.to_string_lossy().ends_with("_cpp.link.xml"))
+        })
+        .collect();
+    lists.sort();
+    let entry = out.join("hxn_ios_main.cpp");
+    make::write(
+        &entry,
+        "// Starts the program that hxcpp built as a static library.\n\
+         #include <stdio.h>\n\
+         extern \"C\" const char *hxRunLibrary();\n\
+         extern \"C\" void hxcpp_set_top_of_stack();\n\
+         int main() {\n\
+         \thxcpp_set_top_of_stack();\n\
+         \tconst char *error = hxRunLibrary();\n\
+         \tif (error) {\n\
+         \t\tfprintf(stderr, \"%s\\n\", error);\n\
+         \t\treturn 1;\n\
+         \t}\n\
+         \treturn 0;\n\
+         }\n",
+    )?;
+    let machine = if triple.starts_with("x86_64") {
+        "x86_64"
+    } else {
+        "arm64"
+    };
+    let sdk = if simulator {
+        "iphonesimulator"
+    } else {
+        "iphoneos"
+    };
+    let clang_target = format!(
+        "{machine}-apple-ios{}{}",
+        IOS_VERSION,
+        if simulator { "-simulator" } else { "" }
+    );
+    let executable = out.join(name);
+    let mut link = Command::new("xcrun");
+    link.args(["--sdk", sdk, "clang++", "-target", &clang_target])
+        .arg(&entry)
+        .arg(&library)
+        .args(list_links(&lists)?)
+        // hxcpp's runtime reads the time with QuartzCore on iOS.
+        .args(["-framework", "QuartzCore"])
+        .arg("-o")
+        .arg(&executable);
+    make::run(&mut link)?;
+    let app = app_bundle(&executable, bundle)?;
+    println!(
+        "The app for iOS is {}. To run it in the booted simulator:\n  xcrun simctl install booted {}\n  xcrun simctl launch --console-pty booted {bundle}",
+        app.display(),
+        app.display()
+    );
+    let mut command = Command::new(executable);
+    command.args(&arguments.rest);
+    Ok(command.into())
 }
 
 // Whether `path` is Ash's shared runtime, which Ash stages beside an
@@ -1816,6 +2001,44 @@ mod tests {
             ["dev.hxn.hook", "dev.hxn.file"]
         );
         assert!(defined(&hooks, &file, "hxn_android_permissions").is_empty());
+    }
+
+    #[test]
+    fn hxcpp_defines_select_platform_and_machine() {
+        let api = format!("HXCPP_ANDROID_PLATFORM={}", android::MIN_API);
+        assert_eq!(
+            hxcpp_defines("x86_64-linux-android").unwrap(),
+            [
+                "android",
+                "HXCPP_X86_64",
+                "HXCPP_M64",
+                "exe_link",
+                api.as_str()
+            ]
+        );
+        assert_eq!(
+            hxcpp_defines("aarch64-linux-android").unwrap(),
+            ["android", "HXCPP_ARM64", "exe_link", api.as_str()]
+        );
+        assert!(hxcpp_defines("riscv64gc-linux-android").is_err());
+        if cfg!(target_os = "macos") {
+            assert_eq!(
+                hxcpp_defines("aarch64-apple-ios-sim").unwrap(),
+                ["iphonesim", "HXCPP_ARM64"]
+            );
+            assert_eq!(
+                hxcpp_defines("x86_64-apple-ios").unwrap(),
+                ["iphonesim", "HXCPP_M64"]
+            );
+            assert_eq!(
+                hxcpp_defines("aarch64-apple-ios").unwrap(),
+                ["iphoneos", "HXCPP_ARM64"]
+            );
+            assert_eq!(hxcpp_defines("x86_64-apple-darwin").unwrap(), ["HXCPP_M64"]);
+            assert!(hxcpp_defines("x86_64-unknown-linux-gnu").is_err());
+        } else {
+            assert!(hxcpp_defines("aarch64-apple-ios").is_err());
+        }
     }
 
     #[test]
