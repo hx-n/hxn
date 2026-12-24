@@ -149,12 +149,19 @@ program, and hxn adds the defines by which it selects that file:
 - For `cpp` with an Android target, hxcpp links an executable that runs under
   `adb shell` and prints to standard output. It builds for API level 26 with
   the NDK in `ANDROID_NDK_ROOT`, or with the newest NDK in the Android SDK.
-  For an iOS target, on a Mac, hxcpp builds a static library with each
-  library's archive merged into it. hxn links it into the executable with an
-  entry point that starts it, and with the system libraries and frameworks
-  that each library links. `hxn.Bind.lib` copies that list from the
-  package's `link.xml` to `lib<library>_cpp.link.xml` next to the program.
-  Then hxn writes the app bundle, as it does for `hl`.
+  When a library's archive defines `android_main`, the program is an app.
+  `hxn.Bind.lib` then has hxcpp link it into `libmain.so`. It adds the entry
+  `xwindow_main`, which the window host calls. hxn writes the APK as it does
+  for `hl`, and the program prints to the device log.
+- For `cpp` with an iOS target, on a Mac, hxcpp builds a static library with
+  each library's archive merged into it. hxn links it into the executable
+  with an entry point that starts it, and with the system libraries and
+  frameworks that each library links. `hxn.Bind.lib` copies that list from
+  the package's `link.xml` to `lib<library>_cpp.link.xml` next to the
+  program. When the program links a window host, UIKit owns the main thread.
+  The entry gives that thread to the host's loop, `xwindow_run_turns`, and
+  runs the program as a fiber on it, as Ash does. Then hxn writes the app
+  bundle, as it does for `hl`.
 - The executable and the files colocated with it are the program you
   distribute. For `cpp` it is hxcpp's executable, and with `--wasm` the wasm
   program.

@@ -136,13 +136,17 @@ class Bind {
 				var include = Path.join([root, "include"]);
 				Compiler.define("HXN_INCLUDE", include);
 				Compiler.define('${upper}_INCLUDE', include);
-				Compiler.define('${upper}_LIB', library(['lib${name}_cpp.a', '${name}_cpp.lib']));
+				var archive = library(['lib${name}_cpp.a', '${name}_cpp.lib']);
+				Compiler.define('${upper}_LIB', archive);
 				// What the archive links: system libraries its build scripts named.
 				// For iOS, hxcpp merges the archive into the program's static library and
 				// leaves the link to hxn, which reads this list from the output directory.
+				// On Android, a window host's archive makes the program an app.
 				var link = Path.join([built, "link.xml"]);
 				var ios = Context.defined("iphoneos") || Context.defined("iphonesim");
-				if (FileSystem.exists(link) && !ios)
+				if (Context.defined("android") && definesAndroidMain(archive))
+					Compiler.define('${upper}_LINK', androidApp(name, link));
+				else if (FileSystem.exists(link) && !ios)
 					Compiler.define('${upper}_LINK', link);
 				if (FileSystem.exists(link) && ios)
 					Context.onAfterGenerate(() -> {
@@ -161,6 +165,53 @@ class Bind {
 						Compiler.define("HXCPP_M32");
 				}
 		}
+	}
+
+	// Whether the GNU archive at `path` defines `android_main`, the entry that a
+	// window host's native activity calls. Only its symbol table is read.
+	static function definesAndroidMain(path:String):Bool {
+		var input = File.read(path);
+		try {
+			if (input.readString(8) != "!<arch>\n")
+				throw "no archive";
+			var header = input.readString(60);
+			if (!StringTools.startsWith(header, "/ "))
+				throw "no symbol table";
+			var table = input.read(Std.parseInt(StringTools.trim(header.substr(48, 10))));
+			input.close();
+			var count = (table.get(0) << 24) | (table.get(1) << 16) | (table.get(2) << 8) | table.get(3);
+			var start = 4 + 4 * count;
+			return table.sub(start, table.length - start).toString().split("\x00").indexOf("android_main") >= 0;
+		} catch (_:Dynamic) {
+			input.close();
+			return false;
+		}
+	}
+
+	// Makes the program the shared library that an Android app's native activity
+	// loads, and returns the file for hxcpp to include in place of the archive's
+	// `link`. hxcpp links a shared library when `dll_link` is defined, even with
+	// the `exe_link` that hxn gives. The entry it adds, `xwindow_main`, is what the
+	// window host's `android_main` calls to run the program. hxn then writes the APK.
+	static function androidApp(name:String, link:String):String {
+		Compiler.define("dll_link");
+		var dir = FileSystem.absolutePath(Compiler.getOutput());
+		FileSystem.createDirectory(dir);
+		var entry = Path.join([dir, "hxn_android_main.c"]);
+		var run = Context.defined("exe_link") ? "main(0, 0);" : "hxcpp_main();";
+		File.saveContent(entry, "// The entry that the window host's android_main calls: the program's main.\n"
+			+ "int main(int argc, char **argv);\n"
+			+ "void hxcpp_main(void);\n"
+			+ 'void xwindow_main(void) { $run }\n');
+		var xml = '<xml>\n'
+			+ '<files id="haxe"><file name="$entry"/></files>\n'
+			// Nothing in the program refers to the activity's entry, which Android looks up by name.
+			+ '<target id="haxe"><lib name="-Wl,-u,ANativeActivity_onCreate"/></target>\n'
+			+ (FileSystem.exists(link) ? '<include name="$link"/>\n' : "")
+			+ '</xml>\n';
+		var file = Path.join([dir, 'lib${name}_cpp.app.xml']);
+		File.saveContent(file, xml);
+		return file;
 	}
 
 	// The Rust target triple the library was built for.

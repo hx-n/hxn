@@ -724,6 +724,15 @@ fn file_program(
         .next()
         .map(str::to_owned)
         .unwrap_or_else(|| format!("dev.hxn.{}", bundle_word(&file.name)));
+    // An app for Android asks for the permissions in `-D hxn_android_permissions`,
+    // separated by commas.
+    let permissions: Vec<String> = defined(&flags, &file.flags, "hxn_android_permissions")
+        .into_iter()
+        .flat_map(|list| list.split(','))
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect();
     match target.runtime {
         Runtime::Hl => {
             let program = out.join("main.hl");
@@ -743,15 +752,6 @@ fn file_program(
                         .extension()
                         .is_some_and(|extension| extension == "hdll")
                 })
-                .collect();
-            // An app for Android asks for the permissions in `-D hxn_android_permissions`,
-            // separated by commas.
-            let permissions = defined(&flags, &file.flags, "hxn_android_permissions")
-                .into_iter()
-                .flat_map(|list| list.split(','))
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-                .map(str::to_owned)
                 .collect();
             desktop(
                 arguments,
@@ -780,9 +780,14 @@ fn file_program(
             haxe.arg("-cpp").arg(&out);
             make::run(&mut haxe)?;
             match target.cross {
-                Some(triple) if triple.contains("android") => {
-                    hxcpp_android(arguments, triple, &out, file.executable())
-                }
+                Some(triple) if triple.contains("android") => hxcpp_android(
+                    arguments,
+                    triple,
+                    &out,
+                    file.executable(),
+                    &bundle,
+                    &permissions,
+                ),
                 Some(triple) if triple.contains("apple-ios") => {
                     hxcpp_ios(arguments, triple, &out, file.executable(), &bundle)
                 }
@@ -921,26 +926,7 @@ fn desktop(
     }
     make::run(build.arg(program))?;
     if let (true, Some(triple)) = (app, android) {
-        let files = app_files(dir)?;
-        let package = android::package_name(bundle);
-        let apk = android::apk(
-            dir,
-            &executable,
-            &files,
-            name,
-            &package,
-            triple,
-            &output.permissions,
-        )?;
-        let activity = format!("{package}/android.app.NativeActivity");
-        println!(
-            "The app for Android is {}. To run it on the connected device or emulator:\n  adb install -r {}\n  adb shell am start -n {activity}\nIts output goes to the device log:\n  adb logcat -s RustStdoutStderr",
-            apk.display(),
-            apk.display()
-        );
-        let mut command = Command::new("adb");
-        command.args(["shell", "am", "start", "-W", "-n", &activity]);
-        return Ok(command.into());
+        return android_app(dir, &executable, name, bundle, triple, &output.permissions);
     }
     if target
         .cross
@@ -1044,7 +1030,7 @@ fn app_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
         .any(|ending| file.ends_with(ending))
             || (hxcpp
                 && (["obj", "src", "include"].contains(&file.as_str())
-                    || [".h", ".cpp", ".hash"]
+                    || [".h", ".c", ".cpp", ".hash"]
                         .iter()
                         .any(|ending| file.ends_with(ending))));
         if !built {
@@ -1384,14 +1370,19 @@ fn hxcpp_defines(triple: &str) -> Result<Vec<String>, String> {
     Ok(vec![machine.to_owned()])
 }
 
-// The Android executable hxcpp linked in `out`, which it names after the main
-// class and the machine, renamed to `name`. hxcpp links it again on the next build. Returns the command that runs it,
-// which `adb shell` runs on the device.
+// The Android program hxcpp linked in `out`, which it names after the main class and the
+// machine. A plain program is an executable, renamed to `name`, and the command returned
+// runs it, which `adb shell` does on the device. A program that links a window host is the
+// shared library of an app, as `hxn.Bind.lib` arranged: it goes into an APK with the
+// package from `bundle` and the `permissions`, and the command returned starts the
+// installed app. hxcpp links either again on the next build, because neither stays.
 fn hxcpp_android(
     arguments: &Arguments,
     triple: &str,
     out: &Path,
     name: &str,
+    bundle: &str,
+    permissions: &[String],
 ) -> Result<Program, String> {
     let suffix = match triple.split('-').next() {
         Some("aarch64") => "-64",
@@ -1400,11 +1391,42 @@ fn hxcpp_android(
         _ => "-v7",
     };
     let linked = out.join(format!("{name}{suffix}"));
-    let executable = out.join(name);
-    std::fs::rename(&linked, &executable)
-        .map_err(|error| format!("{}: {error}", linked.display()))?;
-    let mut command = Command::new(executable);
-    command.args(&arguments.rest);
+    if linked.exists() {
+        let executable = out.join(name);
+        std::fs::rename(&linked, &executable)
+            .map_err(|error| format!("{}: {error}", linked.display()))?;
+        let mut command = Command::new(executable);
+        command.args(&arguments.rest);
+        return Ok(command.into());
+    }
+    let shared = out.join(format!("lib{name}{suffix}"));
+    let library = out.join("libmain.so");
+    std::fs::rename(&shared, &library).map_err(|error| format!("{}: {error}", shared.display()))?;
+    android_app(out, &library, name, bundle, triple, permissions)
+}
+
+// Writes the APK of the app whose shared library is `library`, with the program's files in
+// `dir`, the package from `bundle` and the `permissions`. Returns the command that starts
+// the installed app.
+fn android_app(
+    dir: &Path,
+    library: &Path,
+    name: &str,
+    bundle: &str,
+    triple: &str,
+    permissions: &[String],
+) -> Result<Program, String> {
+    let files = app_files(dir)?;
+    let package = android::package_name(bundle);
+    let apk = android::apk(dir, library, &files, name, &package, triple, permissions)?;
+    let activity = format!("{package}/android.app.NativeActivity");
+    println!(
+        "The app for Android is {}. To run it on the connected device or emulator:\n  adb install -r {}\n  adb shell am start -n {activity}\nIts output goes to the device log:\n  adb logcat -s RustStdoutStderr",
+        apk.display(),
+        apk.display()
+    );
+    let mut command = Command::new("adb");
+    command.args(["shell", "am", "start", "-W", "-n", &activity]);
     Ok(command.into())
 }
 
@@ -1448,22 +1470,7 @@ fn hxcpp_ios(
         .collect();
     lists.sort();
     let entry = out.join("hxn_ios_main.cpp");
-    make::write(
-        &entry,
-        "// Starts the program that hxcpp built as a static library.\n\
-         #include <stdio.h>\n\
-         extern \"C\" const char *hxRunLibrary();\n\
-         extern \"C\" void hxcpp_set_top_of_stack();\n\
-         int main() {\n\
-         \thxcpp_set_top_of_stack();\n\
-         \tconst char *error = hxRunLibrary();\n\
-         \tif (error) {\n\
-         \t\tfprintf(stderr, \"%s\\n\", error);\n\
-         \t\treturn 1;\n\
-         \t}\n\
-         \treturn 0;\n\
-         }\n",
-    )?;
+    make::write(&entry, include_str!("hxcpp_ios_main.cpp"))?;
     let machine = if triple.starts_with("x86_64") {
         "x86_64"
     } else {
@@ -1487,6 +1494,12 @@ fn hxcpp_ios(
         .args(list_links(&lists)?)
         // hxcpp's runtime reads the time with QuartzCore on iOS.
         .args(["-framework", "QuartzCore"])
+        // The entry refers to the window host's loop weakly, so that a program
+        // without one still links.
+        .args([
+            "-Wl,-U,_xwindow_run_turns",
+            "-Wl,-U,_xwindow_set_turn_yield",
+        ])
         .arg("-o")
         .arg(&executable);
     make::run(&mut link)?;
