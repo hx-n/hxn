@@ -51,8 +51,8 @@ Each library has an agent skill: a SKILL.md whose frontmatter says when to use i
 
 ## Docs
 
-- [README](https://raw.githubusercontent.com/hx-n/hxn/main/README.md): Installing hxn, a first library, packaging, iOS, Android and wasm, and binding a C library.
-- [CLI](https://raw.githubusercontent.com/hx-n/hxn/main/docs/cli.md): Every command and its options.
+- [README](https://raw.githubusercontent.com/hx-n/hxn/main/README.md): Installing hxn, a first library, logging, binding a C library, and the examples.
+- [CLI](https://raw.githubusercontent.com/hx-n/hxn/main/docs/cli.md): Installing hxn, and every command and its options.
 - [Packaging](https://raw.githubusercontent.com/hx-n/hxn/main/docs/packaging.md): What a haxelib built by hxn contains, and adding platforms to it.
 - [Rust API rules](https://raw.githubusercontent.com/hx-n/hxn/main/docs/conventions/rust-api.md): What an exposed Rust API may contain: types, ownership, errors, async and callbacks.
 - [Data](https://raw.githubusercontent.com/hx-n/hxn/main/docs/design/data.md): Records, enums, collections and field defaults, and how they cross to Haxe.

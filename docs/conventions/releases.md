@@ -2,8 +2,8 @@
 
 [Design](../design.md) · [Conventions](../conventions.md)
 
-1. Raise the workspace version, the version in `haxelib.json`, and the
-   dependency tags in the examples and README.
+1. Raise the workspace version, the version in `haxelib.json`, the
+   dependency tags in the examples, and the tags in `docs/cli.md`.
 2. Wait for CI on that commit, then tag `v<version>`. `hxn new` uses that tag.
 3. Put library-author release notes in the tag message.
 

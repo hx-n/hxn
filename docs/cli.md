@@ -4,7 +4,56 @@
 
 Run build, run, check and package commands in the library crate. `run`
 and `check` also run a [program file](#program-files) in any directory. See
-the [README](../README.md#quick-setup) for installation and a first example.
+the [README](../README.md#quick-setup) for a first example.
+
+## Installation
+
+Install `hxn` on macOS or Linux:
+
+```sh
+curl -fsSL https://hxn.dev/install.sh | bash
+```
+
+On Windows, run this command in PowerShell:
+
+```powershell
+irm https://hxn.dev/install.ps1 | iex
+```
+
+Each installer downloads the latest release for x86-64 or ARM64, and compares
+its SHA-256 hash with the hash that the release lists.
+
+The Unix installer puts `hxn` in `~/.local/bin`. If that directory is not on
+your `PATH`, add it. The PowerShell installer uses `%LOCALAPPDATA%\hxn\bin`
+and adds it to the user `PATH` of the current and future terminals. Set
+`HXN_VERSION` to install another release tag, or `HXN_INSTALL_DIR` to install
+in another directory:
+
+```sh
+curl -fsSL https://hxn.dev/install.sh | HXN_VERSION=v0.3.20 HXN_INSTALL_DIR="$HOME/.local/bin" bash
+```
+
+```powershell
+$env:HXN_VERSION = "v0.3.20"
+irm https://hxn.dev/install.ps1 | iex
+```
+
+You can also [download a release](https://github.com/hx-n/hxn/releases), or
+build the command from source with Cargo:
+
+```
+cargo install --git https://github.com/hx-n/hxn --tag v0.3.20 hxn-cli
+```
+
+With hxcpp, use its git version. On Windows, hxcpp 4.3.2 can crash when a
+program exits right after a garbage collection
+([HaxeFoundation/hxcpp#1470](https://github.com/HaxeFoundation/hxcpp/issues/1470)),
+and the git version does not:
+
+```
+haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp
+cd "$(haxelib libpath hxcpp)/tools/hxcpp" && haxe compile.hxml
+```
 
 ## Commands
 
@@ -36,7 +85,7 @@ the [README](../README.md#quick-setup) for installation and a first example.
 
 | | `hl --wasm`, built by Ash | `cpp --wasm`, built by hxcpp with Emscripten |
 |---|---|---|
-| Needs | Nightly Rust with `rust-src`: hxn rebuilds Rust's standard library. | The Emscripten SDK and a compatible hxcpp. |
+| Needs | Ash 0.1.19 or later, and nightly Rust with `rust-src`: hxn rebuilds Rust's standard library. | The Emscripten SDK, a compatible hxcpp, and Rust's `wasm32-unknown-emscripten` target. |
 | Library | `lib<library>.a`, which Ash links into the program with `--native-lib`. | Linked by hxcpp. |
 | `--threads` | Target `wasm32-wasip1-threads`, which needs an Ash with that target's runtime object. A library that serves a browser API through `ash_host_agent` needs it, since the page's browser agent reads the program's memory. | Rust's standard library rebuilt with atomics (nightly Rust with `rust-src`), and `-D HXCPP_MULTI_THREADED_APP`. The program links with Emscripten's `-pthread`, and `main` runs on a pthread (`-sPROXY_TO_PTHREAD`), as an Ash program runs in a Worker. |
 | `--browser` | Ash writes the page. `ash serve` serves it with the cross-origin isolation headers that a threaded program needs. node 22 or later drives Chrome over the DevTools protocol. | hxcpp writes the page and Emscripten's `emrun` serves it, with the cross-origin isolation headers shared memory needs. |
@@ -168,7 +217,7 @@ program, and hxn adds the defines by which it selects that file:
 - `hxn package <hl|cpp|cppia> <file.hxml>` builds the program the same way
   and copies it into one directory, an app package. The package holds the
   executable and every file it loads, and runs after it is moved. `--out`
-  names the directory, by default `bin/<file name>/<target>-package`. See
+  sets the directory, by default `bin/<file name>/<target>-package`. See
   [packaging an app](packaging.md#packaging-an-app).
 - `--release` and `--timings` apply to a binding, so a program file ignores
   them.
