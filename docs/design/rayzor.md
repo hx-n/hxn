@@ -36,6 +36,11 @@ itself, without a copy. Tables list each function and the method of the extern
 class that it implements. `hxn-rayzor` declares the layout of the tables and
 imports Rayzor's string and bytes functions.
 
+Number buffers such as `hxn.Float32Buffer` hold their elements in a bytes
+object, and the adapter views its memory as a slice of numbers. For
+`&AtomicI32` and `&AtomicFlag`, the adapter receives the address of the cell in
+`hxn.AtomicInt` or `hxn.AtomicBool`, and both sides operate on the same memory.
+
 Plain data crosses as bytes, in the encoding that every runtime uses. The
 generated data classes are the same ones as on the other runtimes.
 
@@ -46,8 +51,9 @@ the generated class catches that exception and throws the typed one.
 
 `hxn_gen::rayzor_classes` writes the native class as plain Haxe, so
 `hxn.Native` has no Rayzor implementation. The adapter's functions pass
-booleans, numbers, text, bytes, plain data and objects with one owner. For an
-item of any other type, `hxn` stops the build and prints the name of the item.
+booleans, numbers, text, bytes, number buffers, atomic cells, plain data and
+objects with one owner. Cells are parameters only. For an item of any other
+type, `hxn` stops the build and prints the name of the item.
 
 ## Running a program
 

@@ -251,7 +251,7 @@ pub(crate) fn borrowed(
 
 // An atomic cell the host lent for the call: the statement that turns its
 // address into a reference, rejecting null, and the argument.
-fn lent(param: &Param) -> (String, String) {
+pub(crate) fn lent(param: &Param) -> (String, String) {
     let name = &param.name;
     let ty = if param.ty == Type::AtomicBool {
         "AtomicFlag"
@@ -338,7 +338,7 @@ pub(crate) fn apart_checks(method: &Method, addresses: impl Fn(&Param) -> String
 
 // A typed buffer's bytes, `bytes`, viewed as its elements: the statement
 // that makes the view, and the argument that lends it to the call.
-fn viewed(param: &Param, bytes: &str) -> (String, String) {
+pub(crate) fn viewed(param: &Param, bytes: &str) -> (String, String) {
     let name = &param.name;
     let element = param.elements.expect("a typed buffer").name();
     if param.ty == Type::BytesMut {

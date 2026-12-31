@@ -48,10 +48,11 @@ fn unsupported(method: &Method) -> Option<String> {
                 | Type::Str
                 | Type::Bytes
                 | Type::BytesMut
+                | Type::AtomicInt
+                | Type::AtomicBool
                 | Type::Handle { .. }
         );
-        (!crosses || param.elements.is_some())
-            .then(|| format!("has a parameter, `{}`, of a type", param.name))
+        (!crosses).then(|| format!("has a parameter, `{}`, of a type", param.name))
     });
     let returned = !matches!(
         method.returns,
@@ -77,6 +78,7 @@ fn crossing(ty: &Type) -> (&'static str, &'static str) {
         Type::I32 | Type::I64 => ("i64", "I64"),
         Type::F64 => ("f64", "F64"),
         Type::Str | Type::Bytes | Type::BytesMut => ("Object", "Ptr"),
+        Type::AtomicInt | Type::AtomicBool => ("*mut i32", "Ptr"),
         Type::Handle { .. } => ("RawHandle", "Ptr"),
         _ => unreachable!("rejected by rayzor_unsupported"),
     }
@@ -125,6 +127,17 @@ fn method(library: &Library, interface: &Interface, method: &Method) -> (String,
             arguments.push(argument);
             continue;
         }
+        if param.elements.is_some() {
+            let bytes = if param.ty == Type::BytesMut {
+                format!("hxn_rayzor::slice_mut({name})?.into_bytes()?")
+            } else {
+                format!("hxn_rayzor::slice({name})?.as_bytes()?")
+            };
+            let (statement, argument) = rust::viewed(param, &bytes);
+            body.push(statement);
+            arguments.push(argument);
+            continue;
+        }
         arguments.push(match &param.ty {
             // Only the low byte of a boolean is defined.
             Type::Bool => format!("{name} & 0xff != 0"),
@@ -133,6 +146,11 @@ fn method(library: &Library, interface: &Interface, method: &Method) -> (String,
             Type::Str => format!("hxn_rayzor::text({name})?"),
             Type::Bytes => format!("hxn_rayzor::slice({name})?.as_bytes()?"),
             Type::BytesMut => format!("hxn_rayzor::slice_mut({name})?.into_bytes()?"),
+            Type::AtomicInt | Type::AtomicBool => {
+                let (statement, argument) = rust::lent(param);
+                body.push(statement);
+                argument
+            }
             Type::Handle {
                 interface,
                 nullable,
@@ -215,7 +233,7 @@ fn native_name(library: &Library) -> String {
 pub fn rayzor_adapter(library: &Library, core: &str) -> String {
     let mut out = String::from(rust::HEADER);
     out.push_str(
-        "\n#[allow(unused_imports)]\nuse hxn_abi::{Fault, Handle, RawHandle, Status};\n#[allow(unused_imports)]\nuse hxn_rayzor::{Kind, Method, Object, Plugin, Symbol};\n",
+        "\n#[allow(unused_imports)]\nuse hxn_abi::{AtomicFlag, Fault, Handle, RawHandle, Status};\n#[allow(unused_imports)]\nuse std::sync::atomic::AtomicI32;\n#[allow(unused_imports)]\nuse hxn_rayzor::{Kind, Method, Object, Plugin, Symbol};\n",
     );
     out.push_str(&rust::imports(library, core));
     out.push_str(&data::rust_codec(library));
@@ -306,6 +324,7 @@ fn extern_type(ty: &Type) -> &'static str {
         Type::F64 => "Float",
         Type::Str => "String",
         Type::Bytes | Type::BytesMut => "haxe.io.Bytes",
+        Type::AtomicInt | Type::AtomicBool => "rayzor.Ptr<Int>",
         Type::Handle { .. } => "hxn.Handle",
         _ => unreachable!("rejected by rayzor_unsupported"),
     }
@@ -454,6 +473,9 @@ fn haxe_method(library: &Library, interface: &Interface, method: &Method) -> Str
                 format!("{interface}.hxnTaken({name})")
             }
             Type::Handle { interface, .. } => format!("{interface}.hxnLent({name})"),
+            Type::AtomicInt => format!("hxn.AtomicInt.hxnLent({name})"),
+            Type::AtomicBool => format!("hxn.AtomicBool.hxnLent({name})"),
+            _ if param.elements.is_some() => format!("{name}.hxnData()"),
             _ => name,
         });
     }

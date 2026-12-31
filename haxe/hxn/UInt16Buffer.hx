@@ -15,7 +15,7 @@ package hxn;
 
 	Indexing checks bounds only when you compile with `-debug`.
 **/
-abstract UInt16Buffer(#if hl hl.Bytes #elseif cpp Array<cpp.UInt8> #else Array<Int> #end) {
+abstract UInt16Buffer(#if hl hl.Bytes #elseif rayzor haxe.io.Bytes #elseif cpp Array<cpp.UInt8> #else Array<Int> #end) {
 	/** The size of one element in bytes. **/
 	public static inline final BYTES = 2;
 
@@ -38,6 +38,8 @@ abstract UInt16Buffer(#if hl hl.Bytes #elseif cpp Array<cpp.UInt8> #else Array<I
 		b.fill(0, size, 0);
 		b.setI32(0, length);
 		this = b;
+		#elseif rayzor
+		this = haxe.io.Bytes.alloc(length << 1);
 		#elseif cpp
 		// Two bytes for each element, so that the binding lends them as they are.
 		var a:Array<cpp.UInt8> = cpp.NativeArray.create(length << 1);
@@ -90,6 +92,8 @@ abstract UInt16Buffer(#if hl hl.Bytes #elseif cpp Array<cpp.UInt8> #else Array<I
 		#if hl
 		var p = HEADER + (index << 1);
 		return this.getUI16(p);
+		#elseif rayzor
+		return this.getUInt16(index << 1);
 		#elseif cppia
 		return (this[index << 1] | (this[(index << 1) + 1] << 8));
 		#elseif cpp
@@ -104,6 +108,8 @@ abstract UInt16Buffer(#if hl hl.Bytes #elseif cpp Array<cpp.UInt8> #else Array<I
 		#if hl
 		var p = HEADER + (index << 1);
 		this.setUI16(p, value & 0xffff);
+		#elseif rayzor
+		this.setUInt16(index << 1, value & 0xffff);
 		#elseif cppia
 		this[index << 1] = value & 0xff;
 		this[(index << 1) + 1] = (value >> 8) & 0xff;
@@ -134,6 +140,8 @@ abstract UInt16Buffer(#if hl hl.Bytes #elseif cpp Array<cpp.UInt8> #else Array<I
 			throw haxe.io.Error.OutsideBounds;
 		#if hl
 		this.blit(HEADER + (start << 1), source.hxnData(), HEADER + (sourceStart << 1), count << 1);
+		#elseif rayzor
+		this.blit(start << 1, source.hxnData(), sourceStart << 1, count << 1);
 		#elseif (cpp && !cppia)
 		cpp.NativeArray.blit(this, start << 1, source.hxnData(), sourceStart << 1, count << 1);
 		#else
@@ -181,13 +189,15 @@ abstract UInt16Buffer(#if hl hl.Bytes #elseif cpp Array<cpp.UInt8> #else Array<I
 	#end
 
 	/** The storage that the generated bindings pass to native code. **/
-	@:noCompletion public inline function hxnData():#if hl hl.Bytes #elseif cpp Array<cpp.UInt8> #else Array<Int> #end {
+	@:noCompletion public inline function hxnData():#if hl hl.Bytes #elseif rayzor haxe.io.Bytes #elseif cpp Array<cpp.UInt8> #else Array<Int> #end {
 		return this;
 	}
 
 	inline function get_length():Int {
 		#if hl
 		return this.getI32(0);
+		#elseif rayzor
+		return this.length >> 1;
 		#elseif cpp
 		return this.length >> 1;
 		#else

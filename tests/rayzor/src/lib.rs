@@ -4,6 +4,8 @@
 
 use std::sync::atomic::{AtomicI32, Ordering};
 
+use hxn::AtomicFlag;
+
 static LIVE: AtomicI32 = AtomicI32::new(0);
 
 /// A number that counts as live until it is released.
@@ -129,6 +131,49 @@ pub fn add_into(into: &mut [u8], from: &[u8]) {
     for (into, from) in into.iter_mut().zip(from) {
         *into = into.wrapping_add(*from);
     }
+}
+
+#[hxn::function]
+pub fn total(of: &[f32]) -> f64 {
+    of.iter().fold(0.0, |sum, value| sum + f64::from(*value))
+}
+
+/// Doubles each element.
+#[hxn::function]
+pub fn twice(into: &mut [f64]) {
+    into.iter_mut().for_each(|value| *value *= 2.0);
+}
+
+/// Writes the elements of `from`, as far as the shorter one goes.
+#[hxn::function]
+pub fn widen(from: &[i16], into: &mut [i32]) {
+    for (into, from) in into.iter_mut().zip(from) {
+        *into = i32::from(*from);
+    }
+}
+
+#[hxn::function]
+pub fn ones(of: &[u32]) -> u32 {
+    of.iter().map(|value| value.count_ones()).sum()
+}
+
+/// Fills `into` with a count down to `to`.
+#[hxn::function]
+pub fn countdown(into: &mut [u16], to: u16) {
+    let mut value = to;
+    for into in into.iter_mut().rev() {
+        *into = value;
+        value = value.wrapping_add(1);
+    }
+}
+
+/// Counts `progress` up by `steps`, and sets `done`.
+#[hxn::function]
+pub fn work(steps: i32, progress: &AtomicI32, done: &AtomicFlag) -> bool {
+    for _ in 0..steps {
+        progress.fetch_add(1, Ordering::Relaxed);
+    }
+    done.swap(true)
 }
 
 #[hxn::data]

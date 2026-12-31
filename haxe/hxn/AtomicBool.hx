@@ -9,7 +9,7 @@ class AtomicBool {
 	var cell:AtomicInt;
 
 	/** The pointer a binding passes to a native call that has the flag as a parameter. **/
-	@:noCompletion public var pointer(get, never):#if hl hl.Ref<Int> #else cpp.Pointer<Int> #end;
+	@:noCompletion public var pointer(get, never):#if hl hl.Ref<Int> #elseif rayzor rayzor.Ptr<Int> #else cpp.Pointer<Int> #end;
 
 	public function new(value:Bool = false)
 		cell = new AtomicInt(value ? 1 : 0);
@@ -23,6 +23,15 @@ class AtomicBool {
 
 	inline function get_pointer()
 		return cell.pointer;
+
+	#if rayzor
+	/** The pointer of `flag`, or null for none. **/
+	@:noCompletion public static function hxnLent(flag:Null<AtomicBool>):rayzor.Ptr<Int> {
+		if (flag == null)
+			return null;
+		return flag.pointer;
+	}
+	#end
 
 	public inline function load():Bool
 		return cell.load() != 0;

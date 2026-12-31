@@ -3315,6 +3315,47 @@ fn rayzor_passes_bytes_and_data() {
 }
 
 #[test]
+fn rayzor_views_a_buffer_in_the_bytes_object() {
+    let (_, adapter, classes) =
+        rayzor("#[hxn::function]\npub fn add(from: &[i16], into: &mut [f64]) {}\n");
+    for expected in [
+        "apart(hxn_rayzor::slice(into)?.addresses(), hxn_rayzor::slice(from)?.addresses())?;",
+        "let from = hxn_abi::Elements::<i16>::new(hxn_rayzor::slice(from)?.as_bytes()?)?;",
+        "let mut into = hxn_abi::ElementsMut::<f64>::new(hxn_rayzor::slice_mut(into)?.into_bytes()?)?;",
+    ] {
+        assert!(adapter.contains(expected), "{adapter}");
+    }
+    let namespace = classes.iter().find(|f| f.path == "Tokens.hx").unwrap();
+    for expected in [
+        "add(from:hxn.Int16Buffer, into:hxn.Float64Buffer):Void",
+        "tokens_add(from.hxnData(), into.hxnData())",
+    ] {
+        assert!(namespace.text.contains(expected), "{}", namespace.text);
+    }
+}
+
+#[test]
+fn rayzor_lends_a_cell_by_its_address() {
+    let (_, adapter, classes) =
+        rayzor("#[hxn::function]\npub fn work(done: &AtomicI32, stop: &AtomicFlag) {}\n");
+    for expected in [
+        "fn hxn_tokens_tokens_work(done: *mut i32, stop: *mut i32)",
+        "AtomicFlag::from_ptr(stop)",
+        "&[Kind::Ptr, Kind::Ptr], Kind::Void",
+    ] {
+        assert!(adapter.contains(expected), "{adapter}");
+    }
+    let namespace = classes.iter().find(|f| f.path == "Tokens.hx").unwrap();
+    assert!(
+        namespace
+            .text
+            .contains("tokens_work(hxn.AtomicInt.hxnLent(done), hxn.AtomicBool.hxnLent(stop))"),
+        "{}",
+        namespace.text
+    );
+}
+
+#[test]
 fn rayzor_refuses_a_type_it_does_not_bind_by_name() {
     for (source, refused) in [
         (
@@ -3322,8 +3363,8 @@ fn rayzor_refuses_a_type_it_does_not_bind_by_name() {
             "`Tally` is a shared interface",
         ),
         (
-            "#[hxn::interface]\npub struct Image;\n\n#[hxn::methods]\nimpl Image {\n    pub fn load(&mut self, pixels: &[f32]) {}\n}\n",
-            "`Image::load` has a parameter, `pixels`,",
+            "#[hxn::interface]\npub struct Image;\n\n#[hxn::methods]\nimpl Image {\n    pub fn load<E>(&mut self, done: impl Fn(i32) -> Result<(), E>) -> Result<(), E> { todo!() }\n}\n",
+            "`Image::load` has a parameter, `done`,",
         ),
         (
             "#[hxn::function]\npub async fn wait() {}\n",

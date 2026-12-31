@@ -48,6 +48,8 @@ class Main {
 		Sys.println(Token.live());
 		bytes();
 		data();
+		buffers();
+		cells();
 	}
 
 	static function bytes() {
@@ -61,6 +63,42 @@ class Main {
 		Sys.println(into.toHex());
 		Sys.println(caught(() -> Tokens.addInto(some, some)));
 		Sys.println(some.toString());
+	}
+
+	static function buffers() {
+		var floats = new hxn.Float32Buffer(3);
+		floats[0] = 1.5;
+		floats[2] = -0.25;
+		Sys.println(floats.length + " " + floats[1] + " " + Tokens.total(floats));
+		Sys.println(Tokens.total(new hxn.Float32Buffer(0)));
+		var doubles:hxn.Float64Buffer = [1.25, 2.5];
+		Tokens.twice(doubles);
+		Sys.println(doubles.toArray().join(","));
+		var small:hxn.Int16Buffer = [-3, 32767];
+		var wide = new hxn.Int32Buffer(3);
+		wide.fill(9, 0, 3);
+		Tokens.widen(small, wide);
+		Sys.println(wide.toArray().join(",") + " " + small[0]);
+		var bits:hxn.UInt32Buffer = [(0xffffffff : UInt), 1];
+		Sys.println(Tokens.ones(bits) + " " + (bits[0] > bits[1]));
+		var down = new hxn.UInt16Buffer(3);
+		Tokens.countdown(down, 65533);
+		Sys.println(down.toArray().join(","));
+		var longer = wide.resized(5);
+		longer.blit(1, longer, 0, 3);
+		Sys.println(longer.toArray().join(",") + " " + wide.length);
+		Sys.println(hxn.Float32Buffer.fromBytes(floats.toBytes()).toArray().join(","));
+		Sys.println(caught(() -> new hxn.Int32Buffer(-1)));
+	}
+
+	static function cells() {
+		var progress = new hxn.AtomicInt(5), done = new hxn.AtomicBool();
+		Sys.println(Tokens.work(1000, progress, done) + " " + progress.load() + " " + done.load());
+		Sys.println(done.exchange(false) + " " + done.compareExchange(true, true) + " " + done.load());
+		Sys.println(progress.store(12) + " " + progress.add(3) + " " + progress.sub(1) + " " + progress.load());
+		Sys.println(progress.and(7) + " " + progress.or(9) + " " + progress.xor(3) + " " + progress.exchange(-1) + " " + progress.load());
+		Sys.println(progress.compareExchange(0, 4) + " " + progress.compareExchange(-1, 4) + " " + progress.load());
+		Sys.println(caught(() -> Tokens.work(1, null, done)));
 	}
 
 	static function shown(item:Item):String

@@ -13,7 +13,7 @@ package hxn;
 
 	Indexing checks bounds only when you compile with `-debug`.
 **/
-abstract Float64Buffer(#if hl hl.Bytes #elseif cpp Array<Float> #else Array<Float> #end) {
+abstract Float64Buffer(#if hl hl.Bytes #elseif rayzor haxe.io.Bytes #elseif cpp Array<Float> #else Array<Float> #end) {
 	/** The size of one element in bytes. **/
 	public static inline final BYTES = 8;
 
@@ -36,6 +36,8 @@ abstract Float64Buffer(#if hl hl.Bytes #elseif cpp Array<Float> #else Array<Floa
 		b.fill(0, size, 0);
 		b.setI32(0, length);
 		this = b;
+		#elseif rayzor
+		this = haxe.io.Bytes.alloc(length << 3);
 		#elseif cpp
 		var a:Array<Float> = cpp.NativeArray.create(length);
 		#if !cppia
@@ -87,6 +89,8 @@ abstract Float64Buffer(#if hl hl.Bytes #elseif cpp Array<Float> #else Array<Floa
 		#if hl
 		var p = HEADER + (index << 3);
 		return this.getF64(p);
+		#elseif rayzor
+		return this.getDouble(index << 3);
 		#elseif cppia
 		return this[index];
 		#elseif cpp
@@ -101,6 +105,8 @@ abstract Float64Buffer(#if hl hl.Bytes #elseif cpp Array<Float> #else Array<Floa
 		#if hl
 		var p = HEADER + (index << 3);
 		this.setF64(p, value);
+		#elseif rayzor
+		this.setDouble(index << 3, value);
 		#elseif cppia
 		this[index] = value;
 		#elseif cpp
@@ -130,6 +136,8 @@ abstract Float64Buffer(#if hl hl.Bytes #elseif cpp Array<Float> #else Array<Floa
 			throw haxe.io.Error.OutsideBounds;
 		#if hl
 		this.blit(HEADER + (start << 3), source.hxnData(), HEADER + (sourceStart << 3), count << 3);
+		#elseif rayzor
+		this.blit(start << 3, source.hxnData(), sourceStart << 3, count << 3);
 		#elseif (cpp && !cppia)
 		cpp.NativeArray.blit(this, start, source.hxnData(), sourceStart, count);
 		#else
@@ -172,13 +180,15 @@ abstract Float64Buffer(#if hl hl.Bytes #elseif cpp Array<Float> #else Array<Floa
 	#end
 
 	/** The storage that the generated bindings pass to native code. **/
-	@:noCompletion public inline function hxnData():#if hl hl.Bytes #elseif cpp Array<Float> #else Array<Float> #end {
+	@:noCompletion public inline function hxnData():#if hl hl.Bytes #elseif rayzor haxe.io.Bytes #elseif cpp Array<Float> #else Array<Float> #end {
 		return this;
 	}
 
 	inline function get_length():Int {
 		#if hl
 		return this.getI32(0);
+		#elseif rayzor
+		return this.length >> 3;
 		#else
 		return this.length;
 		#end
