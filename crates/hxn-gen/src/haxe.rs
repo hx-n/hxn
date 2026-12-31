@@ -7,7 +7,7 @@
 
 use crate::data;
 use crate::lent;
-use crate::model::{Data, Interface, Library, Method, Number, Type};
+use crate::model::{Data, Interface, Library, Method, Number, Param, Type};
 use crate::names::{camel, exception_class, has_receiver, haxe_param, memory_class, thrown_class};
 
 /// A generated file: its path relative to a class path, and its text.
@@ -100,7 +100,7 @@ fn number_type(number: Option<Number>, ty: &Type) -> String {
     }
 }
 
-fn params(method: &Method) -> String {
+fn params(method: &Method, meta: impl Fn(&Param) -> &'static str) -> String {
     let params: Vec<String> = method
         .params
         .iter()
@@ -110,7 +110,7 @@ fn params(method: &Method) -> String {
                 (None, Some(element)) => element.haxe().to_owned(),
                 (None, None) => number_type(param.number, &param.ty),
             };
-            format!("{}:{ty}", haxe_param(&param.name))
+            format!("{}{}:{ty}", meta(param), haxe_param(&param.name))
         })
         .collect();
     params.join(", ")
@@ -137,8 +137,13 @@ pub(crate) fn read(data: &Data, bytes: &str) -> Vec<String> {
 
 // `public function add(amount:Int):Int`, or the constructor's.
 pub(crate) fn signature(method: &Method) -> String {
+    signature_with(method, |_| "")
+}
+
+// The same, with what `meta` returns before each parameter's name.
+pub(crate) fn signature_with(method: &Method, meta: impl Fn(&Param) -> &'static str) -> String {
     if method.constructor {
-        return format!("\tpublic function new({})", params(method));
+        return format!("\tpublic function new({})", params(method, meta));
     }
     let modifier = if has_receiver(method) { "" } else { "static " };
     let returns = match (&method.returns_data, &method.returns) {
@@ -149,7 +154,7 @@ pub(crate) fn signature(method: &Method) -> String {
     format!(
         "\tpublic {modifier}function {}({}):{returns}",
         camel(&method.name),
-        params(method),
+        params(method, meta),
     )
 }
 
@@ -179,7 +184,7 @@ pub(crate) fn close(interface: &Interface, drop: &str) -> String {
 }
 
 // Whether the library gives the interface a `close` of its own.
-fn own_close(interface: &Interface) -> bool {
+pub(crate) fn own_close(interface: &Interface) -> bool {
     interface
         .methods
         .iter()

@@ -35,6 +35,9 @@ pub struct Found {
     pub ash: bool,
     /// The command name used to look for Ash.
     pub ash_command: String,
+    pub rayzor: bool,
+    /// The command name used to look for Rayzor.
+    pub rayzor_command: String,
     pub emcc: bool,
     pub node: bool,
     pub sccache: bool,
@@ -120,6 +123,8 @@ pub fn find(vm: &str, ash: &str) -> Found {
         .map(|targets| targets.lines().map(str::to_owned).collect());
     let program = vm.split_whitespace().next().unwrap_or("hl");
     let ash = ash.split_whitespace().next().unwrap_or("ash");
+    let rayzor = crate::rayzor::command();
+    let rayzor = rayzor.split_whitespace().next().unwrap_or("rayzor");
     let hxcpp = first_line(Command::new("haxelib").args(["libpath", "hxcpp"]))
         .filter(|path| Path::new(path).is_dir());
     Found {
@@ -144,6 +149,8 @@ pub fn find(vm: &str, ash: &str) -> Found {
         hxcpp_wasm_exceptions: hxcpp.as_deref().is_some_and(wasm_exceptions),
         ash: on_path(ash),
         ash_command: ash.to_owned(),
+        rayzor: on_path(rayzor),
+        rayzor_command: rayzor.to_owned(),
         emcc: on_path("emcc"),
         node: on_path("node"),
         sccache: on_path("sccache"),
@@ -250,6 +257,17 @@ impl Found {
                 "hxcpp from git: `haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp`, then `haxe compile.hxml` in its tools/hxcpp",
             )]
         };
+        // Rayzor compiles Haxe itself, so it needs no haxe.
+        let mut rayzor = Vec::new();
+        if self.cargo.is_none() {
+            rayzor.push(String::from("cargo (https://rustup.rs)"));
+        }
+        if !self.rayzor {
+            rayzor.push(format!(
+                "`{}` on PATH (or set its command with HXN_RAYZOR)",
+                self.rayzor_command
+            ));
+        }
         let mut hl_wasm = self.wasm_missing();
         if !self.ash {
             hl_wasm.push(format!(
@@ -276,6 +294,7 @@ impl Found {
             ("hl", with(vm)),
             ("cpp", with(hxcpp.clone())),
             ("cppia", with(hxcpp)),
+            ("rayzor", rayzor),
             ("hl --wasm", with(hl_wasm)),
             ("cpp --wasm", with(cpp_wasm)),
         ]
@@ -303,6 +322,7 @@ impl Found {
             self.vm.clone(),
             self.hxcpp.clone(),
             self.ash.then(|| self.ash_command.clone()),
+            self.rayzor.then(|| self.rayzor_command.clone()),
             self.emcc.then(|| String::from("emcc")),
             self.node.then(|| String::from("node")),
         ];
@@ -489,6 +509,7 @@ mod tests {
             rust_targets: Some(vec![String::from("wasm32-unknown-emscripten")]),
             hxcpp_wasm_exceptions: true,
             ash: true,
+            rayzor: true,
             emcc: true,
             node: true,
             ..native

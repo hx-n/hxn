@@ -1,0 +1,26 @@
+false
+true
+7
+9223372032559808511
+1.5
+127
+threw number out of range
+true
+[]
+żółw 🐢 done
+threw a bug in the library
+threw bad id -3
+16
+32
+8 32
+4
+16
+true
+5
+12
+true
+false
+128
+70
+2
+0

@@ -141,6 +141,13 @@ name = "hxn-macros"
 version = "0.3.20"
 
 [[package]]
+name = "hxn-rayzor"
+version = "0.3.20"
+dependencies = [
+ "hxn-abi",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -309,6 +316,13 @@ version = "0.1.0"
 dependencies = [
  "hxn",
  "hxn-future",
+]
+
+[[package]]
+name = "tokens"
+version = "0.1.0"
+dependencies = [
+ "hxn",
 ]
 
 [[package]]

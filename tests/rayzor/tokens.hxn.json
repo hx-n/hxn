@@ -1,0 +1,166 @@
+{
+  "hxn": 1,
+  "library": "tokens",
+  "interfaces": [
+    {
+      "name": "Token",
+      "docs": "A number that counts as live until it is released.",
+      "methods": [
+        {
+          "name": "new",
+          "docs": "Fails for a negative number.",
+          "kind": "constructor",
+          "params": [{ "name": "id", "type": "i32" }],
+          "returns": "Token",
+          "fallible": true,
+          "blocking": false
+        },
+        {
+          "name": "id",
+          "kind": "method",
+          "params": [],
+          "returns": "i32",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "twin",
+          "kind": "method",
+          "params": [],
+          "returns": "Token",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "half",
+          "docs": "None for an odd number.",
+          "kind": "method",
+          "params": [],
+          "returns": "Token?",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "add",
+          "kind": "mutating",
+          "params": [{ "name": "other", "type": "Token" }, { "name": "extra", "type": "Token?" }],
+          "returns": "i32",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "swap",
+          "kind": "mutating",
+          "params": [{ "name": "other", "type": "Token", "borrow": "exclusive" }],
+          "returns": "void",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "eat",
+          "kind": "mutating",
+          "params": [{ "name": "other", "type": "Token", "borrow": "taken" }],
+          "returns": "void",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "eat_maybe",
+          "docs": "Whether there was one to eat. Adds 100 otherwise.",
+          "kind": "mutating",
+          "params": [{ "name": "other", "type": "Token?", "borrow": "taken" }],
+          "returns": "bool",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "finish",
+          "kind": "consuming",
+          "params": [],
+          "returns": "i32",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "live",
+          "docs": "How many have not been released.",
+          "kind": "static",
+          "params": [],
+          "returns": "i32",
+          "fallible": false,
+          "blocking": false
+        }
+      ]
+    },
+    {
+      "name": "Tokens",
+      "namespace": true,
+      "methods": [
+        {
+          "name": "flip",
+          "kind": "static",
+          "params": [{ "name": "on", "type": "bool" }],
+          "returns": "bool",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "negate",
+          "kind": "static",
+          "params": [{ "name": "value", "type": "i32" }],
+          "returns": "i32",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "before",
+          "kind": "static",
+          "params": [{ "name": "value", "type": "i64" }],
+          "returns": "i64",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "scale",
+          "kind": "static",
+          "params": [{ "name": "value", "type": "f64" }, { "name": "by", "type": "f32" }],
+          "returns": "f32",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "small",
+          "kind": "static",
+          "params": [{ "name": "value", "type": "u8" }],
+          "returns": "u8",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "unsigned",
+          "kind": "static",
+          "params": [{ "name": "value", "type": "u32" }],
+          "returns": "u32",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "echo",
+          "kind": "static",
+          "params": [{ "name": "text", "type": "str" }],
+          "returns": "str",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "boom",
+          "kind": "static",
+          "params": [],
+          "returns": "i32",
+          "fallible": false,
+          "blocking": false
+        }
+      ]
+    }
+  ]
+}

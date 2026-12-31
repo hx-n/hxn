@@ -83,6 +83,7 @@ for the area you are changing:
 | `crates/hxn` | The crate a library depends on: the marker attributes and shared logging API. |
 | `crates/hxn-abi` | The runtime-neutral core: the types passed across the boundary, and their ownership. |
 | `crates/hxn-hl` | HashLink support: handles with finalizers, string conversion, exceptions thrown after the Rust call returns. |
+| `crates/hxn-rayzor` | Rayzor support: the plugin tables, string conversion, and failures thrown after the Rust call returns. |
 | `crates/hxn-future` | Futures, streams, signals, and running work with or without threads. |
 | `crates/hxn-gen` | Parses a library's annotated source and generates its adapters, C header and Haxe classes. |
 | `crates/hxn-c` | Imports a C header as WebIDL, and generates a Rust crate from the WebIDL. |
@@ -94,6 +95,7 @@ for the area you are changing:
 | `tests/cli` | Creates a library with `hxn new`, runs it as the readme describes, and packages it. |
 | `tests/examples` | Runs each example and compares its output with the expected output. |
 | `tests/mobile` | Runs each example in an iOS simulator and on Android. |
+| `tests/rayzor` | The fixture for the Rayzor binding, and programs that Rayzor must reject. |
 | `tests/cimport` | A small C library imported with `hxn import`, and the Haxe program run against it. |
 
 `internal/` is not part of the repository.

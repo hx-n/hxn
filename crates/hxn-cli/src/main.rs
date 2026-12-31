@@ -14,6 +14,7 @@ mod new;
 mod package;
 mod plugins;
 mod project;
+mod rayzor;
 mod script;
 mod support;
 
@@ -38,8 +39,8 @@ const USAGE: &str = "usage: hxn <command>
       every build. --source compiles C files into the crate; --link links an
       installed library, found through <NAME>_LIB_DIR if needed.
 
-  hxn build <hl|cpp|cppia> [<file.hxml>] [--wasm] [--threads] [--target <triple>] [--release] [--ash <command>]
-      Generates the library's binding for HashLink or hxcpp and builds it.
+  hxn build <hl|cpp|cppia|rayzor> [<file.hxml>] [--wasm] [--threads] [--target <triple>] [--release] [--ash <command>]
+      Generates the library's binding for the runtime and builds it.
       Prints the haxe arguments for compiling a program against it. With a
       program file, builds that program for distribution without running
       it, and prints how to run it: for `hl`, Ash builds it ahead of time
@@ -47,7 +48,7 @@ const USAGE: &str = "usage: hxn <command>
       HXN_ASH environment variable, sets the Ash command and its options:
       --ash \"ash --no-fma\".
 
-  hxn run <hl|cpp|cppia> [<file.hxml>] [--wasm] [--threads] [--browser] [--release] [--ash <command>] [--vm <command>] [-- <arguments>]
+  hxn run <hl|cpp|cppia|rayzor> [<file.hxml>] [--wasm] [--threads] [--browser] [--release] [--ash <command>] [--vm <command>] [-- <arguments>]
       Builds the binding, then compiles the Haxe program in haxe/ and runs
       it. With a program file, compiles and runs that program and builds no
       binding. --vm, or the HXN_VM environment variable, sets the
@@ -58,7 +59,11 @@ const USAGE: &str = "usage: hxn <command>
 an hxcpp executable that contains the library's classes. The Haxe program
 is compiled as a script and run by that host.
 
-  hxn check [hl] [cpp] [cppia] [<file.hxml>] [--wasm] [--threads] [--browser] [--release] [--ash <command>] [--vm <command>]
+`rayzor` runs the library's Haxe program with Rayzor, which compiles Haxe
+itself. HXN_RAYZOR sets its command and options: \"rayzor --llvm\". Rayzor has
+no garbage collector: a program closes each object it does not give away.
+
+  hxn check [hl] [cpp] [cppia] [rayzor] [<file.hxml>] [--wasm] [--threads] [--browser] [--release] [--ash <command>] [--vm <command>]
       Runs the Haxe program, or the program file, on each runtime listed.
       With none listed, it runs on whichever of HashLink and hxcpp are
       installed. Fails unless every run succeeds and all runs print the same
@@ -225,14 +230,15 @@ fn target(arguments: &Arguments) -> Result<Target, String> {
         }
         [_] if script(arguments) => Runtime::Cpp,
         [name] => Runtime::parse(name).ok_or(format!(
-            "unknown runtime `{name}`: expected `hl`, `cpp` or `cppia`"
+            "unknown runtime `{name}`: expected `hl`, `cpp`, `cppia` or `rayzor`"
         ))?,
         _ => {
             return Err(String::from(
-                "expected exactly one runtime: `hl`, `cpp` or `cppia`",
+                "expected exactly one runtime: `hl`, `cpp`, `cppia` or `rayzor`",
             ));
         }
     };
+    rayzor::accepts(runtime, arguments)?;
     if arguments.browser && !arguments.wasm {
         return Err(String::from(
             "--browser runs a wasm program in a web page: give `cpp --wasm` or `hl --wasm`",
@@ -572,6 +578,9 @@ fn program(
             project.haxe.display()
         ));
     }
+    if target.runtime == Runtime::Rayzor {
+        return rayzor::program(project, &built, arguments);
+    }
     let mut haxe = Command::new("haxe");
     if script {
         let host = script::host(project, &built)?;
@@ -630,6 +639,7 @@ fn program(
                 },
             )
         }
+        Runtime::Rayzor => unreachable!("built without haxe"),
         Runtime::Cpp => {
             let out = built.dir.join("out");
             hxcpp_flags(&mut haxe, target, arguments);
@@ -668,6 +678,11 @@ fn file_program(
     script: bool,
     arguments: &Arguments,
 ) -> Result<Program, String> {
+    if target.runtime == Runtime::Rayzor {
+        return Err(String::from(
+            "`rayzor` runs a library's own program: run `hxn run rayzor` in the directory of its crate",
+        ));
+    }
     if target.wasm && target.runtime == Runtime::Cpp && !make::on_path("emcc") {
         return Err(String::from(
             "`emcc` was not found: hxcpp builds for wasm with the Emscripten SDK, which has to be installed and on PATH",
@@ -767,6 +782,7 @@ fn file_program(
                 },
             )
         }
+        Runtime::Rayzor => unreachable!("refused above"),
         Runtime::Cpp => {
             hxcpp_flags(&mut haxe, target, arguments);
             if target
@@ -1659,13 +1675,14 @@ fn check(source: &Source, arguments: &Arguments) -> Result<u8, String> {
                 Runtime::Cpp
             } else {
                 Runtime::parse(runtime).ok_or(format!(
-                    "unknown runtime `{runtime}`: expected `hl`, `cpp` or `cppia`"
+                    "unknown runtime `{runtime}`: expected `hl`, `cpp`, `cppia` or `rayzor`"
                 ))?
             },
             wasm: arguments.wasm,
             threads: arguments.threads && arguments.wasm,
             cross: None,
         };
+        rayzor::accepts(target.runtime, arguments)?;
         let mut label = runtime.clone();
         for (set, flag) in [
             (arguments.wasm, " --wasm"),
@@ -1824,7 +1841,17 @@ Not imported (listed at the end of {name}.webidl):"
                 );
                 return Ok(0);
             }
+            if target.runtime == Runtime::Rayzor {
+                println!(
+                    "Built {} for rayzor: {}\nIts Haxe classes are in {}.",
+                    project.library,
+                    built.library.display(),
+                    built.classes.display()
+                );
+                return Ok(0);
+            }
             let output = match target.runtime {
+                Runtime::Rayzor => unreachable!("reported above"),
                 Runtime::Hl => "-hl main.hl",
                 Runtime::Cpp => "-cpp out",
             };
@@ -1853,7 +1880,7 @@ Not imported (listed at the end of {name}.webidl):"
                 (Runtime::Cpp, _, Some(triple)) => println!(
                     "Built for {triple}. Compile the program for the same platform, with hxcpp's defines for it."
                 ),
-                (Runtime::Cpp, _, None) => {}
+                (Runtime::Cpp, _, None) | (Runtime::Rayzor, _, _) => {}
             }
             Ok(0)
         }
@@ -1877,6 +1904,7 @@ Not imported (listed at the end of {name}.webidl):"
             let mut targets = Vec::new();
             for name in if named.is_empty() { &both } else { named } {
                 let runtime = Runtime::parse(name)
+                    .filter(|runtime| *runtime != Runtime::Rayzor)
                     .ok_or(format!("unknown runtime `{name}`: expected `hl` or `cpp`"))?;
                 targets.push(Target {
                     runtime,

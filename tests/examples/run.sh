@@ -5,6 +5,8 @@
 #                      with any options for it: "ash --mode jit"
 #   run.sh cpp
 #   run.sh cppia       as a CPPIA script, in an hxcpp host that contains the library
+#   run.sh rayzor [rayzor]
+#                      each library whose types hxn binds for Rayzor
 #   run.sh wasm [ash]  built and run by Ash
 #   run.sh wasm-threads [ash]
 #                      the same, threaded: wasm32-wasip1-threads over shared memory
@@ -18,12 +20,16 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-runtime="${1:?usage: run.sh hl [vm] | cpp | cppia | wasm [ash] | wasm-threads [ash] | wasm-page [ash] | wasm-threads-page [ash] | emcc | emcc-threads | emcc-page | emcc-threads-page}"
+runtime="${1:?usage: run.sh hl [vm] | cpp | cppia | rayzor [rayzor] | wasm [ash] | wasm-threads [ash] | wasm-page [ash] | wasm-threads-page [ash] | emcc | emcc-threads | emcc-page | emcc-threads-page}"
 
 case "$runtime" in
 	hl) arguments=(run hl --vm "${2:-hl}") ;;
 	cpp) arguments=(run cpp) ;;
 	cppia) arguments=(run cppia) ;;
+	rayzor)
+		arguments=(run rayzor)
+		export HXN_RAYZOR="${2:-rayzor}"
+		;;
 	wasm) arguments=(run hl --wasm --vm "${2:-ash}") ;;
 	wasm-threads) arguments=(run hl --wasm --threads --vm "${2:-ash}") ;;
 	wasm-page) arguments=(run hl --wasm --browser --vm "${2:-ash}") ;;
@@ -46,6 +52,14 @@ trap 'rm "$out"' EXIT
 for example in "$root"/examples/*/; do
 	name="$(basename "$example")"
 	echo "== $name"
+	if [ "$runtime" = rayzor ] && ! refused="$(cd "$example" && "$hxn" build rayzor 2>&1)"; then
+		case "$refused" in
+			*"hxn does not bind for Rayzor"*)
+				echo "skipped: ${refused##*hxn: }"
+				continue
+				;;
+		esac
+	fi
 	# Strip the carriage returns of Windows line endings.
 	(cd "$example" && "$hxn" "${arguments[@]}") | tr -d '\r' | tee "$out"
 	# The program's output is the last lines, after the build output.

@@ -8,6 +8,7 @@ members = [
     "tests/counter/hl",
     "tests/counter/gen-c",
     "tests/counter/gen-hl",
+    "tests/rayzor",
     "tests/web",
 ]
 
@@ -20,6 +21,7 @@ repository = "https://github.com/hx-n/hxn"
 [workspace.dependencies]
 hxn-abi = { path = "crates/hxn-abi" }
 hxn-hl = { path = "crates/hxn-hl" }
+hxn-rayzor = { path = "crates/hxn-rayzor" }
 hxn-future = { path = "crates/hxn-future" }
 hxn-macros = { path = "crates/hxn-macros" }
 hxn = { path = "crates/hxn" }

@@ -26,7 +26,8 @@ Windows is known to pass only after CI runs.
 | Suite | Coverage / modes |
 |---|---|
 | `tests/cli/run.sh` | New, run, check, build and package; `hl <vm>`, `cpp`, `cppia`, `wasm <ash>`, `emcc`. With `hl`, `ASH` names the Ash command that builds the program file ahead of time. |
-| `tests/examples/run.sh` | Each example against `expected.txt`; same modes as CLI. |
+| `tests/examples/run.sh` | Each example against `expected.txt`; same modes as CLI, and `rayzor <rayzor>`, which skips a library with a type that hxn does not bind for Rayzor. |
+| `tests/rayzor/run.sh <rayzor>` | Each type and ownership form in each of Rayzor's tiers, and programs its compiler must reject. |
 | `tests/cimport/run.sh` | Import tally and installed sqlite3; `hl <vm>`, `cpp`, `cppia`, `emcc`; needs clang. |
 | `tests/mobile/run.sh ios-sim` / `android`, each `[cpp\|hl]` | Package, compile, link and run examples on local mobile tools: hxcpp, or HashLink through Ash (`ASH`). Run after changes to how an hxcpp program or a cross-compiled library is built or linked. |
 | `tests/install/run.sh` | Offline release archives, platforms and installer failures. |

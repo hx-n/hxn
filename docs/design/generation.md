@@ -22,7 +22,7 @@ including the support classes it gets, in that package's directory.
 | Output | Purpose |
 |---|---|
 | JSON manifest | Committed ABI description; regenerate and review API changes. |
-| Rust adapters | C exports and HashLink primitives. |
+| Rust adapters | C exports, HashLink primitives and Rayzor's plugin functions. |
 | C headers and hxcpp glue | Boundary declarations and C++ conversion. |
 | Haxe classes | One public API across runtimes. |
 
@@ -30,7 +30,9 @@ Attribute macros retain the Rust items and remove marker notes. The generator
 writes separate adapter crates, which macro expansion cannot populate.
 Free functions become static methods of the library's class or `class = "Name"`.
 
-The classes are the same on every runtime. They call one native class,
+The classes are the same on every runtime except Rayzor, whose classes have
+the same API and [state who owns each object](rayzor.md). They call one
+native class,
 `Hxn<Library>Native`, which hxn-gen writes as declarations in Haxe types:
 `static function greeter_greet(self:hxn.Handle, name:String):String;`. Its
 `@:build(hxn.Native.library("<library>"))` gives each a body for the runtime
@@ -44,8 +46,8 @@ runtime's types. A CPPIA script compiles against the same classes with
 ## Adapter builds
 
 `hxn` creates adapter crates under `target/hxn/<library>`, with the manifest
-in the library directory. Cargo metadata locates `hxn-abi` and `hxn-hl` from
-the library's own `hxn` source; command and crate versions must match.
+in the library directory. Cargo metadata locates `hxn-abi`, `hxn-hl` and
+`hxn-rayzor` from the library's own `hxn` source; command and crate versions must match.
 The adapter lockfile is refreshed when the library's `Cargo.lock` changes.
 Support Haxe classes, headers and compiler arguments accompany the binding.
 

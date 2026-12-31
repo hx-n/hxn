@@ -1,0 +1,18 @@
+[package]
+name = "hxn-rayzor"
+description = "hxn's Rayzor support: the plugin entry point, string conversion and failures reported after the call"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+# Everything here imports the runtime's symbols, so only Rayzor can run it.
+test = false
+doctest = false
+
+[dependencies]
+hxn-abi = { workspace = true }
+
+[lints]
+workspace = true

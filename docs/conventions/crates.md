@@ -5,8 +5,9 @@
 - `hxn-abi` has no dependencies or exported symbols. Libraries re-export
   host-callable functions under their own names.
 - `hxn-future` keeps `#![forbid(unsafe_code)]`.
-- Only `hxn-hl` imports runtime symbols. Its Ash wasm build supplies the two
-  missing libunwind functions. Fallible primitives use `extern "C-unwind"`.
+- Only `hxn-hl` and `hxn-rayzor` import runtime symbols. The Ash wasm build
+  of `hxn-hl` supplies the two missing libunwind functions. Its fallible
+  primitives use `extern "C-unwind"`.
 - Library cores depend on `hxn`, optionally `hxn-future`, and no runtime.
   Runtime selection belongs in adapters, never core features. Adapter crates
   contain generated code only.

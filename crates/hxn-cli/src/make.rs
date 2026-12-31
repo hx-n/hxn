@@ -29,6 +29,7 @@ use crate::support;
 pub enum Runtime {
     Hl,
     Cpp,
+    Rayzor,
 }
 
 impl Runtime {
@@ -36,6 +37,7 @@ impl Runtime {
         match name {
             "hl" => Some(Self::Hl),
             "cpp" => Some(Self::Cpp),
+            "rayzor" => Some(Self::Rayzor),
             _ => None,
         }
     }
@@ -44,6 +46,7 @@ impl Runtime {
         match self {
             Self::Hl => "hl",
             Self::Cpp => "cpp",
+            Self::Rayzor => "rayzor",
         }
     }
 }
@@ -87,6 +90,7 @@ impl Target {
             (None, true, Runtime::Hl) if self.threads => Some("wasm32-wasip1-threads"),
             (None, true, Runtime::Hl) => Some("wasm32-wasip1"),
             (None, true, Runtime::Cpp) => Some("wasm32-unknown-emscripten"),
+            (None, true, Runtime::Rayzor) => None,
         }
     }
 
@@ -103,7 +107,8 @@ impl Target {
     }
 
     // Whether the adapter is a static library, linked into the program by a
-    // later step. Only a native HashLink binding is a library the VM loads.
+    // later step. A native HashLink or Rayzor binding is a library that the
+    // runtime loads.
     fn archive(self) -> bool {
         self.runtime == Runtime::Cpp || self.wasm || self.cross.is_some()
     }
@@ -134,7 +139,7 @@ impl Target {
             // The prebuilt std unwinds with wasm exceptions, as hxcpp does;
             // a threaded build rebuilds it with atomics.
             (true, Runtime::Cpp) if self.threads => Some("-C target-feature=+atomics,+bulk-memory"),
-            (true, Runtime::Cpp) => None,
+            (true, Runtime::Cpp | Runtime::Rayzor) => None,
         }
     }
 }
@@ -502,6 +507,7 @@ fn manifest(project: &Project, target: Target, later: bool) -> String {
         // static one into a program it builds ahead of time.
         Runtime::Hl => ("\"cdylib\", \"staticlib\"", &["hxn-abi", "hxn-hl"]),
         Runtime::Cpp => ("\"staticlib\"", &["hxn-abi"]),
+        Runtime::Rayzor => ("\"cdylib\"", &["hxn-abi", "hxn-rayzor"]),
     };
     let library = &project.library;
     let suffix = target.runtime.name();
@@ -539,7 +545,7 @@ fn static_artifact(library: &str, target: Target) -> String {
     match target.runtime {
         Runtime::Hl if target.windows() && !target.wasm => format!("{library}_hl.lib"),
         Runtime::Hl => format!("lib{library}_hl.a"),
-        Runtime::Cpp => artifact(library, target),
+        Runtime::Cpp | Runtime::Rayzor => artifact(library, target),
     }
 }
 
@@ -816,6 +822,10 @@ fn llvm_tool(name: &str) -> Result<PathBuf, String> {
 // at link time against the VM's `libhl.lib`, found in HXN_HL_DIR.
 const HL_BUILD_SCRIPT: &str = "// Written by hxn. Do not edit.\nfn main() {\n    println!(\"cargo:rerun-if-changed=build.rs\");\n    println!(\"cargo:rerun-if-env-changed=HXN_HL_DIR\");\n    if std::env::var(\"CARGO_CFG_TARGET_VENDOR\").as_deref() == Ok(\"apple\") {\n        println!(\"cargo:rustc-cdylib-link-arg=-Wl,-undefined,dynamic_lookup\");\n    }\n    if std::env::var(\"CARGO_CFG_TARGET_OS\").as_deref() == Ok(\"windows\") {\n        if let Ok(dir) = std::env::var(\"HXN_HL_DIR\") {\n            println!(\"cargo:rustc-link-search=native={dir}\");\n        }\n        println!(\"cargo:rustc-link-lib=dylib=libhl\");\n    }\n}\n";
 
+// The Rayzor adapter imports functions that Rayzor provides when it loads the
+// library.
+const RAYZOR_BUILD_SCRIPT: &str = "// Written by hxn. Do not edit.\nfn main() {\n    println!(\"cargo:rerun-if-changed=build.rs\");\n    if std::env::var(\"CARGO_CFG_TARGET_VENDOR\").as_deref() == Ok(\"apple\") {\n        println!(\"cargo:rustc-cdylib-link-arg=-Wl,-undefined,dynamic_lookup\");\n    }\n}\n";
+
 // The file name of the library cargo builds from an adapter crate.
 fn artifact(library: &str, target: Target) -> String {
     match target.runtime {
@@ -826,6 +836,11 @@ fn artifact(library: &str, target: Target) -> String {
         Runtime::Hl if cfg!(windows) => format!("{library}_hl.dll"),
         Runtime::Hl if cfg!(target_os = "macos") => format!("lib{library}_hl.dylib"),
         Runtime::Hl => format!("lib{library}_hl.so"),
+        Runtime::Rayzor => format!(
+            "{}{library}_rayzor{}",
+            std::env::consts::DLL_PREFIX,
+            std::env::consts::DLL_SUFFIX
+        ),
         Runtime::Cpp if target.windows() && !target.wasm => format!("{library}_cpp.lib"),
         Runtime::Cpp => format!("lib{library}_cpp.a"),
     }
@@ -1024,6 +1039,12 @@ pub fn build(project: &Project, target: Target, options: Options) -> Result<Buil
         ));
     }
 
+    if runtime == Runtime::Rayzor
+        && let Some(what) = hxn_gen::rayzor_unsupported(&library)
+    {
+        return Err(what);
+    }
+
     // The manifest is written into the crate's directory so that it is
     // committed: a change to it is a change to the library's ABI.
     write(
@@ -1062,6 +1083,10 @@ pub fn build(project: &Project, target: Target, options: Options) -> Result<Buil
             )?;
             hxn_gen::c_adapter(&library, &project.krate)
         }
+        Runtime::Rayzor => {
+            write(&krate.join("build.rs"), RAYZOR_BUILD_SCRIPT)?;
+            hxn_gen::rayzor_adapter(&library, &project.krate)
+        }
     };
     // The exports carry no safety docs of their own: each one's safety
     // contract is the ABI's, and its arguments are the ones the runtime
@@ -1071,10 +1096,14 @@ pub fn build(project: &Project, target: Target, options: Options) -> Result<Buil
         &format!("#![allow(clippy::missing_safety_doc)]\n\n{adapter}"),
     )?;
 
-    // The same classes for every runtime: hxn's native class implements
-    // their natives for the one compiled.
+    // Rayzor's classes state who owns each object. The other runtimes share
+    // one set, whose natives hxn's native class implements for each.
     let haxe = dir.join("haxe");
-    classes_in(&haxe, &hxn_gen::haxe_classes(&library))?;
+    let classes = match runtime {
+        Runtime::Rayzor => hxn_gen::rayzor_classes(&library),
+        Runtime::Hl | Runtime::Cpp => hxn_gen::haxe_classes(&library),
+    };
+    classes_in(&haxe, &classes)?;
 
     // The adapter starts from the library's Cargo.lock, so it uses the
     // dependency versions the library resolved, and starts from it again
@@ -1181,7 +1210,8 @@ pub fn build(project: &Project, target: Target, options: Options) -> Result<Buil
         }
     }
     built.push(if release { "release" } else { "debug" });
-    if release && !target.wasm {
+    // A shared library keeps std's symbols to itself.
+    if release && !target.wasm && runtime != Runtime::Rayzor {
         rename_std_symbols(&built.join(static_artifact(name, target)), name, target)?;
     }
     built.push(artifact(name, target));
@@ -1238,6 +1268,12 @@ pub fn build(project: &Project, target: Target, options: Options) -> Result<Buil
             std::fs::copy(&from, &to).map_err(|error| format!("{}: {error}", from.display()))?;
             archive = Some(to);
             built = hdll;
+        }
+        Runtime::Rayzor => {
+            let library = dir.join(artifact(name, target));
+            std::fs::copy(&built, &library)
+                .map_err(|error| format!("{}: {error}", built.display()))?;
+            built = library;
         }
         Runtime::Cpp => {
             let include = text(&out.join("include"));

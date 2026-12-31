@@ -11,7 +11,8 @@
 //! | the adapter exporting HashLink primitives | [`hl_adapter`] |
 //! | the C header for the C ABI adapter | [`c_header`] |
 //! | the C++ glue hxcpp calls it through | [`cpp_glue`] |
-//! | the Haxe classes, the same on every runtime | [`haxe_classes`] |
+//! | the Haxe classes, the same on every runtime but Rayzor | [`haxe_classes`] |
+//! | the adapter for Rayzor, and its Haxe classes | [`rayzor_adapter`], [`rayzor_classes`] |
 //!
 //! The library itself is not changed and depends on no runtime. Each adapter
 //! is emitted as the text of a source file that a separate thin crate
@@ -29,6 +30,7 @@ mod manifest;
 mod model;
 mod names;
 mod parse;
+mod rayzor;
 mod rust;
 
 pub use c::{c_header, cpp_glue};
@@ -40,4 +42,5 @@ pub use model::{
     Receiver, Record, Tagged, Type, Variant,
 };
 pub use parse::{parse, parse_crate, parse_crate_with};
+pub use rayzor::{rayzor_adapter, rayzor_classes, rayzor_unsupported};
 pub use rust::{c_adapter, hl_adapter};

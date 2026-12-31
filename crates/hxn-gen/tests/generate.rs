@@ -3204,3 +3204,86 @@ fn a_slice_of_numbers_is_a_typed_buffer_lent_for_the_call() {
     let (_, message) = refused("pub async fn later(values: &mut [f32]) {}");
     assert!(message.contains("a buffer to write into"), "{message}");
 }
+
+fn rayzor(source: &str) -> (Library, String, Vec<File>) {
+    let library = parse("tokens", source).unwrap();
+    assert_eq!(hxn_gen::rayzor_unsupported(&library), None);
+    let adapter = hxn_gen::rayzor_adapter(&library, "tokens_core");
+    let classes = hxn_gen::rayzor_classes(&library);
+    (library, adapter, classes)
+}
+
+#[test]
+fn rayzor_classes_state_who_owns_each_object() {
+    let (_, adapter, classes) = rayzor(
+        "#[hxn::interface]\npub struct Token;\n\n#[hxn::methods]\nimpl Token {\n    pub fn new(id: u8) -> Self { todo!() }\n    pub fn see(&self, other: &Token, extra: Option<&mut Token>) {}\n    pub fn eat(&mut self, other: Token) {}\n    pub fn half(&self) -> Option<Token> { None }\n    pub fn finish(self) -> i32 { 0 }\n}\n",
+    );
+    let token = &classes[0].text;
+    for line in [
+        "@:move\nclass Token {",
+        "public function see(@:borrow other:Token, @:borrow extra:Null<Token>):Void",
+        "public function eat(@:owned other:Token):Void",
+        "@:consume public function finish():Int",
+        "@:consume public function close():Void",
+        "HxnTokensNative.token_eat(hxnRaw, Token.hxnTaken(other))",
+        "HxnTokensNative.token_finish(hxnTake())",
+    ] {
+        assert!(token.contains(line), "{line}\n{token}");
+    }
+    // A value taken out of its handle frees the handle too.
+    assert!(adapter.contains("let this = hxn_rayzor::take::<Token>(this)?;"));
+    assert!(adapter.contains("let other = hxn_rayzor::take::<Token>(other)?;"));
+    assert!(adapter.contains("drop(hxn_rayzor::take::<Token>(this)?);"));
+    assert!(
+        adapter.contains("u8::try_from(id as i32).map_err(|_| Fault::Range)?"),
+        "{adapter}"
+    );
+}
+
+#[test]
+fn rayzor_lists_each_export_with_its_kinds() {
+    let (_, adapter, classes) = rayzor(
+        "#[hxn::function]\npub fn echo(text: &str, loud: bool, by: f64, at: i64) -> String { todo!() }\n",
+    );
+    let symbol = "hxn_tokens_tokens_echo";
+    assert!(
+        adapter.contains(&format!(
+            "Method::new(\"hxn_tokens::Exports\", \"tokens_echo\", \"{symbol}\", &[Kind::Ptr, Kind::Bool, Kind::F64, Kind::I64], Kind::Ptr)"
+        )),
+        "{adapter}"
+    );
+    assert!(adapter.contains(&format!("Symbol::new(\"{symbol}\", {symbol} as *const _)")));
+    let externs = classes
+        .iter()
+        .find(|file| file.path == "HxnTokensNativeExports.hx")
+        .expect("the extern class");
+    assert!(externs.text.contains(&format!(
+        "@:native(\"{symbol}\") static function tokens_echo(text:String, loud:Bool, by:Float, at:haxe.Int64):String;"
+    )));
+}
+
+#[test]
+fn rayzor_refuses_a_type_it_does_not_bind_by_name() {
+    for (source, refused) in [
+        (
+            "#[hxn::interface(shared)]\npub struct Tally;\n",
+            "`Tally` is a shared interface",
+        ),
+        (
+            "#[hxn::interface]\npub struct Image;\n\n#[hxn::methods]\nimpl Image {\n    pub fn load(&mut self, pixels: &[u8]) {}\n}\n",
+            "`Image::load` has a parameter, `pixels`,",
+        ),
+        (
+            "#[hxn::function]\npub async fn wait() {}\n",
+            "has a result of a type",
+        ),
+    ] {
+        let library = parse("tokens", source).unwrap();
+        let message = hxn_gen::rayzor_unsupported(&library).expect("refused");
+        assert!(message.contains(refused), "{message}");
+        assert!(
+            message.ends_with("hxn does not bind for Rayzor"),
+            "{message}"
+        );
+    }
+}

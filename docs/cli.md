@@ -60,9 +60,9 @@ cd "$(haxelib libpath hxcpp)/tools/hxcpp" && haxe compile.hxml
 | Command | Use |
 |---|---|
 | `hxn new <name>` | Create a library and Haxe program from the greeter template. |
-| `hxn build <hl\|cpp>` | Generate and build a binding. |
-| `hxn run <hl\|cpp\|cppia> [<file.hxml>]` | Build and run the Haxe program, or compile and run a program file. |
-| `hxn check [hl] [cpp] [cppia] [<file.hxml>]` | Compare program output across runtimes; defaults to HashLink and hxcpp. |
+| `hxn build <hl\|cpp\|rayzor>` | Generate and build a binding. |
+| `hxn run <hl\|cpp\|cppia\|rayzor> [<file.hxml>]` | Build and run the Haxe program, or compile and run a program file. `rayzor` runs the Haxe program only. |
+| `hxn check [hl] [cpp] [cppia] [rayzor] [<file.hxml>]` | Compare program output across runtimes; defaults to HashLink and hxcpp. |
 | `hxn package [hl] [cpp]` | Create a [haxelib package](packaging.md). |
 | `hxn doctor [--target <triple>]` | Check runtime prerequisites or a Rust binding target. |
 | `hxn import <header.h>` | [Import a C library](design/c-import.md). |
@@ -76,6 +76,7 @@ cd "$(haxelib libpath hxcpp)/tools/hxcpp" && haxe compile.hxml
 |---|---|---|
 | `--vm <command>`, `HXN_VM` | `run`, `check` | The VM that runs HashLink bytecode, with its options. `hl` by default. `ash` is Ash's hybrid mode, which starts at once, for development and server workloads. `"ash --mode jit"` and `"ash --mode interp"` are its other modes. |
 | `--ash <command>`, `HXN_ASH` | `build`, `run`, `check` | The Ash command and its options for what Ash builds: a program file that `build` builds ahead of time, and every `hl --wasm` program. For example `"ash --no-fma"`. |
+| `HXN_RAYZOR` | `run`, `check` | The [Rayzor](design/rayzor.md) command and its options, `rayzor` by default. For example `"rayzor --llvm --preset benchmark"`. |
 | `--wasm` | `build`, `run`, `check`, `package` | Builds the runtime's wasm form. |
 | `--threads` | with `--wasm` | Builds a threaded library and program over one shared memory, and passes `-D hxn_threads`, by which `hxn.Bind.lib` selects that library. The library's workers run on threads of their own: Web Workers in a browser, worker threads under node. |
 | `--browser` | `run`, `check`, with `--wasm` | Runs the program in a web page in headless Chrome, and prints what it prints. |
