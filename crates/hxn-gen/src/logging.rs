@@ -20,7 +20,7 @@ pub extern "C" fn {level}(level: i32) {{
 }}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn {take}(out: *mut Buf, err: *mut Buf) -> Status {{
-    unsafe {{ guard(out, err, || Ok(Buf::from(hxn_abi::log::take_wire()))) }}
+    unsafe {{ hxn_abi::guard(out, err, || Ok(Buf::from(hxn_abi::log::take_wire()))) }}
 }}
 "#,
         level = export(library, "Log", "level"),
@@ -39,11 +39,11 @@ define_prim!(hlp_log_level, {level}, "Pi_v");
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn {take}(out: *mut i32) -> *mut vbyte {{
-    unsafe {{ prim(|| {{
+    unsafe {{ hxn_hl::prim(|| {{
         if out.is_null() {{ return Err(Fault::Null.into()); }}
         let value = hxn_abi::log::take_wire();
         *out = value.len() as i32;
-        Ok(bytes(&value))
+        Ok(hxn_hl::bytes(&value))
     }}) }}
 }}
 define_prim!(hlp_log_take, {take}, "PRi_B");

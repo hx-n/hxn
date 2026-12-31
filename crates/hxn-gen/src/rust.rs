@@ -186,8 +186,8 @@ pub(crate) fn handed(library: &Library, method: &Method, call: &str, into: &str)
     match (nullable, wrap) {
         (false, false) => format!("Ok({into}({call}))"),
         (false, true) => format!("Ok({into}(Arc::new({call})))"),
-        (true, false) => format!("Ok({call}.map_or(null_mut(), {into}))"),
-        (true, true) => format!("Ok({call}.map(Arc::new).map_or(null_mut(), {into}))"),
+        (true, false) => format!("Ok({call}.map_or(std::ptr::null_mut(), {into}))"),
+        (true, true) => format!("Ok({call}.map(Arc::new).map_or(std::ptr::null_mut(), {into}))"),
     }
 }
 
@@ -281,7 +281,7 @@ fn lent_allow(method: &Method) -> &'static str {
 // A data parameter: the statement that deserializes the library's value from
 // its wire form, if it needs one, and the argument. `bytes` is the
 // expression for the serialized bytes of a record, an option or a list.
-fn decoded(param: &Param, data: &Data, bytes: &str) -> (Option<String>, String) {
+pub(crate) fn decoded(param: &Param, data: &Data, bytes: &str) -> (Option<String>, String) {
     let name = &param.name;
     let reference = if param.borrowed { "&" } else { "" };
     // Decoded into a local, so a blocking call's closure reads it without a `?` of its own.
@@ -299,7 +299,7 @@ fn decoded(param: &Param, data: &Data, bytes: &str) -> (Option<String>, String) 
 
 // A call whose return value is data, converted to its wire type: an enum's
 // integer value, or the serialized bytes of a composite value.
-fn encoded(method: &Method, call: String) -> String {
+pub(crate) fn encoded(method: &Method, call: String) -> String {
     match &method.returns_data {
         Some(Data::Enum(known)) => format!("{}(&{call})", data::writer(known)),
         Some(data) => data::rust_encoded(data, &call),
@@ -310,7 +310,7 @@ fn encoded(method: &Method, call: String) -> String {
 // Checks that bytes a call writes through are not also another of its byte
 // arguments, made before any of them is a reference. `addresses` gives the
 // expression for a parameter's address range.
-fn apart_checks(method: &Method, addresses: impl Fn(&Param) -> String) -> Vec<String> {
+pub(crate) fn apart_checks(method: &Method, addresses: impl Fn(&Param) -> String) -> Vec<String> {
     let bytes: Vec<&Param> = method
         .params
         .iter()
@@ -327,7 +327,7 @@ fn apart_checks(method: &Method, addresses: impl Fn(&Param) -> String) -> Vec<St
                 continue;
             }
             out.push(format!(
-                "apart({}, {})?;",
+                "hxn_abi::apart({}, {})?;",
                 addresses(written),
                 addresses(other)
             ));
@@ -354,6 +354,12 @@ fn viewed(param: &Param, bytes: &str) -> (String, String) {
     }
 }
 
+// The parameter that carries the length of the bytes in `name`. Its prefix
+// keeps it apart from a parameter of the library's function.
+fn length(name: &str) -> String {
+    format!("hxn_{name}_length")
+}
+
 // A HashLink byte or buffer argument as a `Slice` or `SliceMut`, before any
 // reference to it exists. A buffer's element count is in its header, so it
 // can fail.
@@ -361,17 +367,18 @@ fn hl_slice(param: &Param) -> String {
     let name = &param.name;
     let written = param.ty == Type::BytesMut;
     match (param.elements, written) {
-        (Some(element), false) => format!("elements({name}, {})?", element.size()),
-        (Some(element), true) => format!("elements_mut({name}, {})?", element.size()),
-        (None, false) => format!("slice({name}, {name}_length)"),
-        (None, true) => format!("slice_mut({name}, {name}_length)"),
+        (Some(element), false) => format!("hxn_hl::elements({name}, {})?", element.size()),
+        (Some(element), true) => format!("hxn_hl::elements_mut({name}, {})?", element.size()),
+        (None, false) => format!("hxn_hl::slice({name}, {})", length(name)),
+        (None, true) => format!("hxn_hl::slice_mut({name}, {})", length(name)),
     }
 }
 
-// A list of objects crosses as a stream that has already ended.
+// A list of objects crosses as a stream that has already ended. The list is
+// evaluated first, since its arguments can have the names bound here.
 pub(crate) fn list_stream(value: &str) -> String {
     format!(
-        "{{\n                let (sender, stream) = hxn_future::channel();\n                for item in {value} {{\n                    sender.send(item);\n                }}\n                stream\n            }}"
+        "{{\n                let items = {value};\n                let (sender, stream) = hxn_future::channel();\n                for item in items {{\n                    sender.send(item);\n                }}\n                stream\n            }}"
     )
 }
 
@@ -523,12 +530,12 @@ fn c_method(library: &Library, interface: &Interface, method: &Method) -> String
             params.push(format!("out: *mut {ty}"));
             "out"
         }
-        None => "null_mut::<()>()",
+        None => "std::ptr::null_mut::<()>()",
     };
     params.push(String::from("err: *mut Buf"));
     body.push(result);
     format!(
-        "{allow}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({params}) -> Status {{\n    unsafe {{\n        guard({out_argument}, err, || {{\n            {body}\n        }})\n    }}\n}}\n",
+        "{allow}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({params}) -> Status {{\n    unsafe {{\n        hxn_abi::guard({out_argument}, err, || {{\n            {body}\n        }})\n    }}\n}}\n",
         allow = lent_allow(method),
         name = export(library, &interface.name, &method.name),
         params = params.join(", "),
@@ -542,7 +549,7 @@ fn c_method(library: &Library, interface: &Interface, method: &Method) -> String
 fn c_shared(library: &Library, interface: &Interface) -> String {
     let name = &interface.name;
     format!(
-        "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {same}(this: RawHandle, other: RawHandle, out: *mut i32, err: *mut Buf) -> Status {{\n    unsafe {{\n        guard(out, err, || {{\n            let this = Handle::<Arc<{name}>>::from_raw(this)?.borrow()?;\n            if other.is_null() {{\n                return Ok(0);\n            }}\n            let other = Handle::<Arc<{name}>>::from_raw(other)?.borrow()?;\n            Ok(i32::from(Arc::ptr_eq(&this, &other)))\n        }})\n    }}\n}}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {weak}(this: RawHandle, out: *mut RawHandle, err: *mut Buf) -> Status {{\n    unsafe {{\n        guard(out, err, || {{\n            let this = Handle::<Arc<{name}>>::from_raw(this)?.borrow()?;\n            Ok(Handle::into_raw(Arc::downgrade(&this)))\n        }})\n    }}\n}}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {upgrade}(this: RawHandle, out: *mut RawHandle, err: *mut Buf) -> Status {{\n    unsafe {{\n        guard(out, err, || {{\n            let this = Handle::<Weak<{name}>>::from_raw(this)?.borrow()?;\n            Ok(this.upgrade().map_or(null_mut(), Handle::into_raw))\n        }})\n    }}\n}}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {close}(this: RawHandle, err: *mut Buf) -> Status {{\n    unsafe {{\n        guard(null_mut::<()>(), err, || {{\n            Handle::<Weak<{name}>>::from_raw(this)?.take()?;\n            Ok(())\n        }})\n    }}\n}}\n",
+        "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {same}(this: RawHandle, other: RawHandle, out: *mut i32, err: *mut Buf) -> Status {{\n    unsafe {{\n        hxn_abi::guard(out, err, || {{\n            let this = Handle::<Arc<{name}>>::from_raw(this)?.borrow()?;\n            if other.is_null() {{\n                return Ok(0);\n            }}\n            let other = Handle::<Arc<{name}>>::from_raw(other)?.borrow()?;\n            Ok(i32::from(Arc::ptr_eq(&this, &other)))\n        }})\n    }}\n}}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {weak}(this: RawHandle, out: *mut RawHandle, err: *mut Buf) -> Status {{\n    unsafe {{\n        hxn_abi::guard(out, err, || {{\n            let this = Handle::<Arc<{name}>>::from_raw(this)?.borrow()?;\n            Ok(Handle::into_raw(Arc::downgrade(&this)))\n        }})\n    }}\n}}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {upgrade}(this: RawHandle, out: *mut RawHandle, err: *mut Buf) -> Status {{\n    unsafe {{\n        hxn_abi::guard(out, err, || {{\n            let this = Handle::<Weak<{name}>>::from_raw(this)?.borrow()?;\n            Ok(this.upgrade().map_or(std::ptr::null_mut(), Handle::into_raw))\n        }})\n    }}\n}}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {close}(this: RawHandle, err: *mut Buf) -> Status {{\n    unsafe {{\n        hxn_abi::guard(std::ptr::null_mut::<()>(), err, || {{\n            Handle::<Weak<{name}>>::from_raw(this)?.take()?;\n            Ok(())\n        }})\n    }}\n}}\n",
         same = export(library, name, "same"),
         weak = export(library, name, "weak"),
         upgrade = export(library, name, "weak_upgrade"),
@@ -558,7 +565,7 @@ fn hl_shared(library: &Library, interface: &Interface) -> String {
     let mut prim = |method: &str, signature: String, params: &str, returns: &str, body: &str| {
         let export = export(library, name, method);
         out.push_str(&format!(
-            "\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {export}({params}){returns} {{\n    unsafe {{\n        prim(|| {{\n            {body}\n        }})\n    }}\n}}\ndefine_prim!(hlp_{local}, {export}, \"{signature}\");\n",
+            "\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {export}({params}){returns} {{\n    unsafe {{\n        hxn_hl::prim(|| {{\n            {body}\n        }})\n    }}\n}}\ndefine_prim!(hlp_{local}, {export}, \"{signature}\");\n",
             local = local(name, method),
         ));
     };
@@ -568,7 +575,7 @@ fn hl_shared(library: &Library, interface: &Interface) -> String {
         "this: *mut Managed, other: *mut Managed",
         " -> bool",
         &format!(
-            "let this = handle::<Arc<{name}>>(this)?.borrow()?;\n            if other.is_null() {{\n                return Ok(false);\n            }}\n            let other = handle::<Arc<{name}>>(other)?.borrow()?;\n            Ok(Arc::ptr_eq(&this, &other))"
+            "let this = hxn_hl::handle::<Arc<{name}>>(this)?.borrow()?;\n            if other.is_null() {{\n                return Ok(false);\n            }}\n            let other = hxn_hl::handle::<Arc<{name}>>(other)?.borrow()?;\n            Ok(Arc::ptr_eq(&this, &other))"
         ),
     );
     prim(
@@ -577,7 +584,7 @@ fn hl_shared(library: &Library, interface: &Interface) -> String {
         "this: *mut Managed",
         " -> *mut Managed",
         &format!(
-            "let this = handle::<Arc<{name}>>(this)?.borrow()?;\n            Ok(manage(Arc::downgrade(&this)))"
+            "let this = hxn_hl::handle::<Arc<{name}>>(this)?.borrow()?;\n            Ok(hxn_hl::manage(Arc::downgrade(&this)))"
         ),
     );
     prim(
@@ -586,7 +593,7 @@ fn hl_shared(library: &Library, interface: &Interface) -> String {
         "this: *mut Managed",
         " -> *mut Managed",
         &format!(
-            "let this = handle::<Weak<{name}>>(this)?.borrow()?;\n            Ok(this.upgrade().map_or(null_mut(), manage))"
+            "let this = hxn_hl::handle::<Weak<{name}>>(this)?.borrow()?;\n            Ok(this.upgrade().map_or(std::ptr::null_mut(), hxn_hl::manage))"
         ),
     );
     prim(
@@ -594,7 +601,7 @@ fn hl_shared(library: &Library, interface: &Interface) -> String {
         format!("PX{weak_abstract}__v"),
         "this: *mut Managed",
         "",
-        &format!("handle::<Weak<{name}>>(this)?.take()?;\n            Ok(())"),
+        &format!("hxn_hl::handle::<Weak<{name}>>(this)?.take()?;\n            Ok(())"),
     );
     out
 }
@@ -627,11 +634,10 @@ pub(crate) fn imports(library: &Library, core: &str) -> String {
 pub fn c_adapter(library: &Library, core: &str) -> String {
     let mut out = String::from(HEADER);
     out.push_str("\n#[allow(unused_imports)]\nuse std::ffi::c_void;\n");
-    out.push_str("#[allow(unused_imports)]\nuse std::ptr::null_mut;\n");
     out.push_str("#[allow(unused_imports)]\nuse std::sync::{Arc, Weak};\n");
     out.push_str("#[allow(unused_imports)]\nuse std::sync::atomic::AtomicI32;\n\n");
     out.push_str(
-        "#[allow(unused_imports)]\nuse hxn_abi::{AtomicFlag, Buf, Callback, Fault, Handle, RawHandle, Slice, SliceMut, Status, apart, guard, memory, release};\n",
+        "#[allow(unused_imports)]\nuse hxn_abi::{AtomicFlag, Buf, Callback, Fault, Handle, RawHandle, Slice, SliceMut, Status, memory};\n",
     );
     out.push_str(&imports(library, core));
     out.push_str(later::imports(library));
@@ -647,7 +653,7 @@ pub fn c_adapter(library: &Library, core: &str) -> String {
             continue;
         }
         out.push_str(&format!(
-            "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}(this: RawHandle, err: *mut Buf) -> Status {{\n    unsafe {{\n        guard(null_mut::<()>(), err, || {{\n            Handle::<{held}>::from_raw(this)?.take()?;\n            Ok(())\n        }})\n    }}\n}}\n",
+            "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}(this: RawHandle, err: *mut Buf) -> Status {{\n    unsafe {{\n        hxn_abi::guard(std::ptr::null_mut::<()>(), err, || {{\n            Handle::<{held}>::from_raw(this)?.take()?;\n            Ok(())\n        }})\n    }}\n}}\n",
             name = export(library, &interface.name, "drop"),
             held = held(library, &interface.name),
         ));
@@ -657,7 +663,7 @@ pub fn c_adapter(library: &Library, core: &str) -> String {
     }
     if library.returns_cells() {
         out.push_str(&format!(
-            "\n// Where a cell the library handed over is, for the host's own atomic operations.\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}(this: RawHandle, out: *mut *mut i32, err: *mut Buf) -> Status {{\n    unsafe {{\n        guard(out, err, || {{\n            Ok(Handle::<Arc<AtomicI32>>::from_raw(this)?.borrow()?.as_ptr())\n        }})\n    }}\n}}\n",
+            "\n// Where a cell the library handed over is, for the host's own atomic operations.\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}(this: RawHandle, out: *mut *mut i32, err: *mut Buf) -> Status {{\n    unsafe {{\n        hxn_abi::guard(out, err, || {{\n            Ok(Handle::<Arc<AtomicI32>>::from_raw(this)?.borrow()?.as_ptr())\n        }})\n    }}\n}}\n",
             cell_export(library)
         ));
     }
@@ -675,7 +681,7 @@ pub fn c_adapter(library: &Library, core: &str) -> String {
         wanted = wanted_export(library),
     ));
     out.push_str(&format!(
-        "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}(this: RawHandle) {{\n    unsafe {{ release(this) }}\n}}\n",
+        "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}(this: RawHandle) {{\n    unsafe {{ hxn_abi::release(this) }}\n}}\n",
         release(library)
     ));
     out
@@ -715,7 +721,7 @@ fn hl_method(library: &Library, interface: &Interface, method: &Method) -> Strin
     let mut body = Vec::new();
     if let Some(this) = receiver(
         method,
-        &format!("handle::<{}>(this)", held(library, &interface.name)),
+        &format!("hxn_hl::handle::<{}>(this)", held(library, &interface.name)),
     ) {
         params.push(String::from("this: *mut Managed"));
         signature.push_str(&format!("X{own}_"));
@@ -747,12 +753,12 @@ fn hl_method(library: &Library, interface: &Interface, method: &Method) -> Strin
                 decoded(param, data, "")
             } else {
                 params.push(format!("{name}: *mut vbyte"));
-                params.push(format!("{name}_length: i32"));
+                params.push(format!("{}: i32", length(name)));
                 signature.push_str("Bi");
                 decoded(
                     param,
                     data,
-                    &format!("slice({name}, {name}_length).as_bytes()?"),
+                    &format!("hxn_hl::slice({name}, {}).as_bytes()?", length(name)),
                 )
             };
             body.extend(statement);
@@ -783,7 +789,9 @@ fn hl_method(library: &Library, interface: &Interface, method: &Method) -> Strin
             Type::Str => {
                 params.push(format!("{name}: *mut vstring"));
                 signature.push_str("OBi_");
-                body.push(format!("let {name} = string({name})?.unwrap_or_default();"));
+                body.push(format!(
+                    "let {name} = hxn_hl::string({name})?.unwrap_or_default();"
+                ));
                 arguments.push(format!("&{name}"));
             }
             // A typed buffer is its `hl.Bytes` alone: the element count is in
@@ -803,7 +811,7 @@ fn hl_method(library: &Library, interface: &Interface, method: &Method) -> Strin
             }
             Type::Bytes | Type::BytesMut => {
                 params.push(format!("{name}: *mut vbyte"));
-                params.push(format!("{name}_length: i32"));
+                params.push(format!("{}: i32", length(name)));
                 signature.push_str("Bi");
                 let bytes = if param.ty == Type::BytesMut {
                     format!("{}.into_bytes()?", hl_slice(param))
@@ -822,7 +830,7 @@ fn hl_method(library: &Library, interface: &Interface, method: &Method) -> Strin
                 let of = held(library, interface);
                 let (statement, argument) =
                     borrowed(param, *nullable, library.is_shared(interface), |name| {
-                        format!("handle::<{of}>({name})")
+                        format!("hxn_hl::handle::<{of}>({name})")
                     });
                 body.push(statement);
                 arguments.push(argument);
@@ -867,7 +875,7 @@ fn hl_method(library: &Library, interface: &Interface, method: &Method) -> Strin
     if method.blocking {
         // Everything the call reads was copied or borrowed above.
         let inner = call.trim_end_matches('?').to_owned();
-        call = format!("blocking(|| {inner}){}", question(method));
+        call = format!("hxn_hl::blocking(|| {inner}){}", question(method));
     }
     let call = listed(method, encoded(method, call));
     let (ty, result) = match &method.returns {
@@ -885,7 +893,7 @@ fn hl_method(library: &Library, interface: &Interface, method: &Method) -> Strin
             "f64",
             format!("Ok({})", widened(method.returns_number, &call)),
         ),
-        Type::Str => ("*mut vbyte", format!("Ok(utf16(&{call}))")),
+        Type::Str => ("*mut vbyte", format!("Ok(hxn_hl::utf16(&{call}))")),
         Type::Lent { .. }
         | Type::List { .. }
         | Type::Data(_)
@@ -893,20 +901,23 @@ fn hl_method(library: &Library, interface: &Interface, method: &Method) -> Strin
         | Type::BytesMut => {
             unreachable!("not a result type")
         }
-        Type::Handle { .. } => ("*mut Managed", handed(library, method, &call, "manage")),
+        Type::Handle { .. } => (
+            "*mut Managed",
+            handed(library, method, &call, "hxn_hl::manage"),
+        ),
         Type::Future(_) | Type::Stream(_) | Type::Signal(_) => {
             let (kind, _) = later::of(&method.returns).expect("a result over time");
             ("*mut Managed", later::hl_result(kind, &call))
         }
-        Type::AtomicInt => ("*mut Managed", format!("Ok(manage({call}))")),
+        Type::AtomicInt => ("*mut Managed", format!("Ok(hxn_hl::manage({call}))")),
         Type::AtomicBool => (
             "*mut Managed",
-            format!("Ok(manage(AtomicFlag::into_int({call})))"),
+            format!("Ok(hxn_hl::manage(AtomicFlag::into_int({call})))"),
         ),
         Type::Bytes => (
             "*mut vbyte",
             format!(
-                "let data = {call};\n            if out.is_null() {{\n                return Err(Fault::Null.into());\n            }}\n            *out = i32::try_from(data.len()).map_err(|_| Fault::TooLarge)?;\n            Ok(bytes(&data))"
+                "let data = {call};\n            if out.is_null() {{\n                return Err(Fault::Null.into());\n            }}\n            *out = i32::try_from(data.len()).map_err(|_| Fault::TooLarge)?;\n            Ok(hxn_hl::bytes(&data))"
             ),
         ),
     };
@@ -918,7 +929,7 @@ fn hl_method(library: &Library, interface: &Interface, method: &Method) -> Strin
         format!(" -> {ty}")
     };
     format!(
-        "{allow}#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {name}({params}){returns} {{\n    unsafe {{\n        prim(|| {{\n            {body}\n        }})\n    }}\n}}\ndefine_prim!(hlp_{local}, {name}, \"P{signature}_{ret}\");\n",
+        "{allow}#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {name}({params}){returns} {{\n    unsafe {{\n        hxn_hl::prim(|| {{\n            {body}\n        }})\n    }}\n}}\ndefine_prim!(hlp_{local}, {name}, \"P{signature}_{ret}\");\n",
         allow = lent_allow(method),
         params = params.join(", "),
         body = body.join("\n            "),
@@ -946,14 +957,13 @@ fn named_after(library: &Library, adapter: String) -> String {
 fn hl_exports(library: &Library, core: &str) -> String {
     let mut out = String::from(HEADER);
     out.push_str("\n#[allow(unused_imports)]\nuse std::ffi::c_void;\n");
-    out.push_str("#[allow(unused_imports)]\nuse std::ptr::null_mut;\n\n");
     out.push_str("#[allow(unused_imports)]\nuse std::sync::{Arc, Weak};\n");
     out.push_str("#[allow(unused_imports)]\nuse std::sync::atomic::AtomicI32;\n\n");
     out.push_str(
-        "#[allow(unused_imports)]\nuse hxn_abi::{AtomicFlag, Callback, Fault, Status, apart, memory};\n",
+        "#[allow(unused_imports)]\nuse hxn_abi::{AtomicFlag, Callback, Fault, Status, memory};\n",
     );
     out.push_str(
-        "#[allow(unused_imports)]\nuse hxn_hl::{Managed, blocking, box_bool, box_bytes, box_f64, box_i32, buffer, bytes, call, define_prim, elements, elements_mut, handle, manage, prim, slice, slice_mut, string, unbox_bool, unbox_f64, unbox_i32, utf16, vbyte, vclosure, vdynamic, vstring};\n",
+        "#[allow(unused_imports)]\nuse hxn_hl::{Managed, define_prim, vbyte, vclosure, vdynamic, vstring};\n",
     );
     out.push_str(&imports(library, core));
     out.push_str(later::imports(library));
@@ -972,7 +982,7 @@ fn hl_exports(library: &Library, core: &str) -> String {
         }
         let name = export(library, &interface.name, "drop");
         out.push_str(&format!(
-            "\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {name}(this: *mut Managed) {{\n    unsafe {{\n        prim(|| {{\n            handle::<{held}>(this)?.take()?;\n            Ok(())\n        }})\n    }}\n}}\ndefine_prim!(hlp_{local}, {name}, \"PX{own}__v\");\n",
+            "\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {name}(this: *mut Managed) {{\n    unsafe {{\n        hxn_hl::prim(|| {{\n            hxn_hl::handle::<{held}>(this)?.take()?;\n            Ok(())\n        }})\n    }}\n}}\ndefine_prim!(hlp_{local}, {name}, \"PX{own}__v\");\n",
             held = held(library, &interface.name),
             local = local(&interface.name, "drop"),
         ));
@@ -990,7 +1000,7 @@ fn hl_exports(library: &Library, core: &str) -> String {
     if library.returns_cells() {
         let name = cell_export(library);
         out.push_str(&format!(
-            "\n// Where a cell the library handed over is, for the VM's own atomic operations.\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {name}(this: *mut Managed) -> *mut i32 {{\n    unsafe {{ prim(|| Ok(handle::<Arc<AtomicI32>>(this)?.borrow()?.as_ptr())) }}\n}}\ndefine_prim!(hlp_atomic_cell, {name}, \"PX{}__Ri\");\n",
+            "\n// Where a cell the library handed over is, for the VM's own atomic operations.\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {name}(this: *mut Managed) -> *mut i32 {{\n    unsafe {{ hxn_hl::prim(|| Ok(hxn_hl::handle::<Arc<AtomicI32>>(this)?.borrow()?.as_ptr())) }}\n}}\ndefine_prim!(hlp_atomic_cell, {name}, \"PX{}__Ri\");\n",
             cell_abstract(library)
         ));
     }
@@ -999,7 +1009,7 @@ fn hl_exports(library: &Library, core: &str) -> String {
     if !library.errors().is_empty() {
         let name = thrown_export(library);
         out.push_str(&format!(
-            "\n// The value of the failure this thread just met, for the binding to throw as\n// what it is: the bytes and their length, or null if it had none.\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {name}(out: *mut i32) -> *mut vbyte {{\n    let value = hxn_abi::thrown::take();\n    let Ok(length) = i32::try_from(value.len()) else {{\n        return null_mut();\n    }};\n    if value.is_empty() || out.is_null() {{\n        return null_mut();\n    }}\n    unsafe {{ *out = length }};\n    bytes(&value)\n}}\ndefine_prim!(hlp_thrown_take, {name}, \"PRi_B\");\n"
+            "\n// The value of the failure this thread just met, for the binding to throw as\n// what it is: the bytes and their length, or null if it had none.\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {name}(out: *mut i32) -> *mut vbyte {{\n    let value = hxn_abi::thrown::take();\n    let Ok(length) = i32::try_from(value.len()) else {{\n        return std::ptr::null_mut();\n    }};\n    if value.is_empty() || out.is_null() {{\n        return std::ptr::null_mut();\n    }}\n    unsafe {{ *out = length }};\n    hxn_hl::bytes(&value)\n}}\ndefine_prim!(hlp_thrown_take, {name}, \"PRi_B\");\n"
         ));
     }
     out.push_str(&format!(

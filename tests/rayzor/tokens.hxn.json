@@ -1,6 +1,36 @@
 {
   "hxn": 1,
   "library": "tokens",
+  "enums": [
+    {
+      "name": "Unit",
+      "variants": [{ "name": "Each", "value": 0 }, { "name": "Kilo", "value": 1 }]
+    }
+  ],
+  "records": [
+    {
+      "name": "Item",
+      "fields": [
+        { "name": "name", "type": "str" },
+        { "name": "amount", "type": "f64" },
+        { "name": "count", "type": "i64" },
+        { "name": "unit", "type": "Unit" },
+        { "name": "tags", "type": "list<str>" },
+        { "name": "note", "type": "option<str>" },
+        { "name": "limit", "type": "option<i32>" }
+      ]
+    }
+  ],
+  "tagged": [
+    {
+      "name": "Refusal",
+      "docs": "Why an item is refused.",
+      "cases": [
+        { "name": "Unnamed", "fields": [] },
+        { "name": "Over", "fields": [{ "name": "limit", "type": "i32" }, { "name": "name", "type": "str" }] }
+      ]
+    }
+  ],
   "interfaces": [
     {
       "name": "Token",
@@ -157,6 +187,49 @@
           "kind": "static",
           "params": [],
           "returns": "i32",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "reversed",
+          "kind": "static",
+          "params": [{ "name": "from", "type": "bytes" }],
+          "returns": "bytes",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "add_into",
+          "docs": "Adds `from` to `into`, as far as the shorter one goes.",
+          "kind": "static",
+          "params": [{ "name": "into", "type": "bytes_mut" }, { "name": "from", "type": "bytes" }],
+          "returns": "void",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "doubled",
+          "docs": "The item with twice the amount, and one more tag.",
+          "kind": "static",
+          "params": [{ "name": "item", "type": "Item" }],
+          "returns": "Item",
+          "throws": "Refusal",
+          "fallible": true,
+          "blocking": false
+        },
+        {
+          "name": "other_unit",
+          "kind": "static",
+          "params": [{ "name": "unit", "type": "Unit" }],
+          "returns": "Unit",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "longest",
+          "kind": "static",
+          "params": [{ "name": "words", "type": "list<str>" }],
+          "returns": "option<str>",
           "fallible": false,
           "blocking": false
         }

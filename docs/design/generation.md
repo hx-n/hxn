@@ -28,6 +28,13 @@ including the support classes it gets, in that package's directory.
 
 Attribute macros retain the Rust items and remove marker notes. The generator
 writes separate adapter crates, which macro expansion cannot populate.
+
+Adapters call every support function by its path, such as `hxn_hl::bytes`, and
+import only types and macros. The parameters of a library function keep their
+names in the adapter, so an imported function with the same name is hidden.
+`this`, `out` and `err` are the adapters' own parameters, and the generator
+refuses them.
+
 Free functions become static methods of the library's class or `class = "Name"`.
 
 The classes are the same on every runtime except Rayzor, whose classes have

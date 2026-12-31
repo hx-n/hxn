@@ -1,5 +1,5 @@
-//! The fixture for the Rayzor binding: every type it passes, and an object
-//! borrowed, given away, returned and closed. It counts its live objects, so
+//! The fixture for the Rayzor binding: every type it passes, plain data, and
+//! an object borrowed, given away, returned and closed. It counts its live objects, so
 //! the program can tell that each was released.
 
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -116,4 +116,85 @@ pub fn echo(text: &str) -> String {
 #[hxn::function]
 pub fn boom() -> i32 {
     panic!("a bug in the library")
+}
+
+#[hxn::function]
+pub fn reversed(from: &[u8]) -> Vec<u8> {
+    from.iter().rev().copied().collect()
+}
+
+/// Adds `from` to `into`, as far as the shorter one goes.
+#[hxn::function]
+pub fn add_into(into: &mut [u8], from: &[u8]) {
+    for (into, from) in into.iter_mut().zip(from) {
+        *into = into.wrapping_add(*from);
+    }
+}
+
+#[hxn::data]
+#[derive(Clone, Copy, PartialEq)]
+pub enum Unit {
+    Each,
+    Kilo,
+}
+
+#[hxn::data]
+#[derive(Clone)]
+pub struct Item {
+    pub name: String,
+    pub amount: f64,
+    pub count: i64,
+    pub unit: Unit,
+    pub tags: Vec<String>,
+    pub note: Option<String>,
+    pub limit: Option<i32>,
+}
+
+/// Why an item is refused.
+#[hxn::data]
+#[derive(Clone, Debug)]
+pub enum Refusal {
+    Unnamed,
+    Over { limit: i32, name: String },
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unnamed => write!(f, "no name"),
+            Self::Over { limit, name } => write!(f, "{name} is over {limit}"),
+        }
+    }
+}
+
+/// The item with twice the amount, and one more tag.
+#[hxn::function]
+pub fn doubled(item: &Item) -> Result<Item, Refusal> {
+    if item.name.is_empty() {
+        return Err(Refusal::Unnamed);
+    }
+    let mut made = item.clone();
+    made.amount *= 2.0;
+    made.count *= 2;
+    made.tags.push(String::from("doubled"));
+    match item.limit {
+        Some(limit) if made.amount > f64::from(limit) => Err(Refusal::Over {
+            limit,
+            name: made.name,
+        }),
+        _ => Ok(made),
+    }
+}
+
+#[hxn::function]
+pub fn other_unit(unit: Unit) -> Unit {
+    match unit {
+        Unit::Each => Unit::Kilo,
+        Unit::Kilo => Unit::Each,
+    }
+}
+
+#[hxn::function]
+pub fn longest(words: &[String]) -> Option<String> {
+    words.iter().max_by_key(|word| word.len()).cloned()
 }

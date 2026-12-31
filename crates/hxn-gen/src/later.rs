@@ -319,7 +319,7 @@ pub fn c_result(kind: Kind, call: &str) -> String {
 
 /// The same for HashLink.
 pub fn hl_result(kind: Kind, call: &str) -> String {
-    format!("Ok(manage(Any{}::from({call})))", kind.title())
+    format!("Ok(hxn_hl::manage(Any{}::from({call})))", kind.title())
 }
 
 // The parameter names in a list like `milliseconds: i32, `, all of them ints.
@@ -381,7 +381,7 @@ pub fn c_adapter(library: &Library) -> String {
         let any = format!("Any{}", kind.title());
         for (call, params, body, _) in calls(*kind) {
             out.push_str(&format!(
-                "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {export}(this: RawHandle, {params}out: *mut i32, err: *mut Buf) -> Status {{\n    unsafe {{\n        guard(out, err, || {{\n            let this = Handle::<{any}>::from_raw(this)?.borrow()?;\n            Ok({body})\n        }})\n    }}\n}}\n",
+                "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {export}(this: RawHandle, {params}out: *mut i32, err: *mut Buf) -> Status {{\n    unsafe {{\n        hxn_abi::guard(out, err, || {{\n            let this = Handle::<{any}>::from_raw(this)?.borrow()?;\n            Ok({body})\n        }})\n    }}\n}}\n",
                 export = export(library, *kind, call),
             ));
         }
@@ -407,12 +407,12 @@ pub fn c_adapter(library: &Library) -> String {
                 ),
                 Type::Handle { nullable: true, .. } => (
                     "RawHandle",
-                    format!("Ok({value}?.map_or(null_mut(), Handle::into_raw))"),
+                    format!("Ok({value}?.map_or(std::ptr::null_mut(), Handle::into_raw))"),
                 ),
                 _ => ("RawHandle", format!("Ok(Handle::into_raw({value}?))")),
             };
             out.push_str(&format!(
-                "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {export}(this: RawHandle, out: *mut {ty}, err: *mut Buf) -> Status {{\n    unsafe {{\n        guard(out, err, || {{\n            let this = Handle::<{any}>::from_raw(this)?.borrow()?;\n            {result}\n        }})\n    }}\n}}\n",
+                "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {export}(this: RawHandle, out: *mut {ty}, err: *mut Buf) -> Status {{\n    unsafe {{\n        hxn_abi::guard(out, err, || {{\n            let this = Handle::<{any}>::from_raw(this)?.borrow()?;\n            {result}\n        }})\n    }}\n}}\n",
                 export = export(
                     library,
                     *kind,
@@ -452,7 +452,7 @@ pub fn hl_adapter(library: &Library) -> String {
     }
     let name = &crate::names::symbols(library);
     let mut out = format!(
-        "\n// The library's one queue of what it has for the host.\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {name}_outbox_wait(milliseconds: i32) -> bool {{\n    unsafe {{ blocking(|| outbox::wait_millis(milliseconds)) }}\n}}\ndefine_prim!(hlp_outbox_wait, {name}_outbox_wait, \"Pi_b\");\n\n#[unsafe(no_mangle)]\npub extern \"C\" fn {name}_outbox_next() -> i32 {{\n    outbox::next()\n}}\ndefine_prim!(hlp_outbox_next, {name}_outbox_next, \"P_i\");\n"
+        "\n// The library's one queue of what it has for the host.\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {name}_outbox_wait(milliseconds: i32) -> bool {{\n    unsafe {{ hxn_hl::blocking(|| outbox::wait_millis(milliseconds)) }}\n}}\ndefine_prim!(hlp_outbox_wait, {name}_outbox_wait, \"Pi_b\");\n\n#[unsafe(no_mangle)]\npub extern \"C\" fn {name}_outbox_next() -> i32 {{\n    outbox::next()\n}}\ndefine_prim!(hlp_outbox_next, {name}_outbox_next, \"P_i\");\n"
     );
     for (kind, carried) in &used {
         let any = format!("Any{}", kind.title());
@@ -465,7 +465,7 @@ pub fn hl_adapter(library: &Library) -> String {
                     Some(wait) => (wait, " as i32"),
                     None => (body, ""),
                 };
-                format!("blocking(|| {wait}){cast}")
+                format!("hxn_hl::blocking(|| {wait}){cast}")
             } else {
                 String::from(body)
             };
@@ -475,7 +475,7 @@ pub fn hl_adapter(library: &Library) -> String {
                 .map(|name| format!(", {name}: i32"))
                 .collect();
             out.push_str(&format!(
-                "\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {export}(this: *mut Managed{params}) -> i32 {{\n    unsafe {{\n        prim(|| {{\n            let this = handle::<{any}>(this)?.borrow()?;\n            Ok({body})\n        }})\n    }}\n}}\ndefine_prim!(hlp_{local}_{call}, {export}, \"PX{own}_{letters}_i\");\n",
+                "\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {export}(this: *mut Managed{params}) -> i32 {{\n    unsafe {{\n        hxn_hl::prim(|| {{\n            let this = hxn_hl::handle::<{any}>(this)?.borrow()?;\n            Ok({body})\n        }})\n    }}\n}}\ndefine_prim!(hlp_{local}_{call}, {export}, \"PX{own}_{letters}_i\");\n",
                 local = kind.name(),
             ));
         }
@@ -490,14 +490,14 @@ pub fn hl_adapter(library: &Library) -> String {
                 Type::Str => (
                     "*mut vbyte",
                     String::from("B"),
-                    format!("Ok(utf16(&{value}?))"),
+                    format!("Ok(hxn_hl::utf16(&{value}?))"),
                 ),
                 // The VM's bytes do not carry their length.
                 Type::Bytes => (
                     "*mut vbyte",
                     String::from("B"),
                     format!(
-                        "let data = {value}?;\n            if out.is_null() {{\n                return Err(Fault::Null.into());\n            }}\n            *out = i32::try_from(data.len()).map_err(|_| Fault::TooLarge)?;\n            Ok(bytes(&data))"
+                        "let data = {value}?;\n            if out.is_null() {{\n                return Err(Fault::Null.into());\n            }}\n            *out = i32::try_from(data.len()).map_err(|_| Fault::TooLarge)?;\n            Ok(hxn_hl::bytes(&data))"
                     ),
                 ),
                 Type::Data(data) => match c_data(data, &format!("{value}?")) {
@@ -505,7 +505,7 @@ pub fn hl_adapter(library: &Library) -> String {
                         "*mut vbyte",
                         String::from("B"),
                         format!(
-                            "let data = {};\n            if out.is_null() {{\n                return Err(Fault::Null.into());\n            }}\n            *out = i32::try_from(data.len()).map_err(|_| Fault::TooLarge)?;\n            Ok(bytes(&data))",
+                            "let data = {};\n            if out.is_null() {{\n                return Err(Fault::Null.into());\n            }}\n            *out = i32::try_from(data.len()).map_err(|_| Fault::TooLarge)?;\n            Ok(hxn_hl::bytes(&data))",
                             data::rust_encoded(data, &format!("{value}?"))
                         ),
                     ),
@@ -517,7 +517,7 @@ pub fn hl_adapter(library: &Library) -> String {
                     "*mut Managed",
                     format!("X{}_", handle_abstract(library, Kind::Stream)),
                     format!(
-                        "let stream = {}; Ok(manage(AnyStream::from(stream)))",
+                        "let stream = {}; Ok(hxn_hl::manage(AnyStream::from(stream)))",
                         crate::rust::list_stream(&format!("{value}?"))
                     ),
                 ),
@@ -528,9 +528,9 @@ pub fn hl_adapter(library: &Library) -> String {
                         abstract_name(library, interface(carried).expect("an interface"))
                     ),
                     if matches!(value_type(carried), Type::Handle { nullable: true, .. }) {
-                        format!("Ok({value}?.map_or(null_mut(), manage))")
+                        format!("Ok({value}?.map_or(std::ptr::null_mut(), hxn_hl::manage))")
                     } else {
-                        format!("Ok(manage({value}?))")
+                        format!("Ok(hxn_hl::manage({value}?))")
                     },
                 ),
             };
@@ -542,7 +542,7 @@ pub fn hl_adapter(library: &Library) -> String {
                 ("", "")
             };
             out.push_str(&format!(
-                "\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {export}(this: *mut Managed{length}) -> {ty} {{\n    unsafe {{\n        prim(|| {{\n            let this = handle::<{any}>(this)?.borrow()?;\n            {result}\n        }})\n    }}\n}}\ndefine_prim!(hlp_{local}_{call}, {export}, \"PX{own}_{taken}_{letter}\");\n",
+                "\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn {export}(this: *mut Managed{length}) -> {ty} {{\n    unsafe {{\n        hxn_hl::prim(|| {{\n            let this = hxn_hl::handle::<{any}>(this)?.borrow()?;\n            {result}\n        }})\n    }}\n}}\ndefine_prim!(hlp_{local}_{call}, {export}, \"PX{own}_{taken}_{letter}\");\n",
                 local = kind.name(),
             ));
         }

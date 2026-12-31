@@ -1366,6 +1366,92 @@
       ]
     },
     {
+      "name": "Named",
+      "docs": "A number, passed and returned as an object.",
+      "methods": [
+        {
+          "name": "new",
+          "kind": "constructor",
+          "params": [{ "name": "value", "type": "i32" }],
+          "returns": "Named",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "value",
+          "kind": "method",
+          "params": [],
+          "returns": "i32",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "sum",
+          "kind": "method",
+          "params": [{ "name": "handle", "type": "Named" }, { "name": "manage", "type": "Named?" }],
+          "returns": "Named",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "same",
+          "kind": "static",
+          "params": [{ "name": "null_mut", "type": "i32" }, { "name": "prim", "type": "i32" }],
+          "returns": "Named?",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "listed",
+          "kind": "static",
+          "params": [{ "name": "stream", "type": "i32" }, { "name": "sender", "type": "i32" }],
+          "returns": "list<Named>",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "reversed",
+          "kind": "static",
+          "params": [{ "name": "bytes", "type": "bytes" }],
+          "returns": "bytes",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "joined",
+          "kind": "static",
+          "params": [{ "name": "string", "type": "str" }, { "name": "utf16", "type": "str" }],
+          "returns": "str",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "cut",
+          "kind": "static",
+          "params": [{ "name": "data", "type": "bytes" }, { "name": "data_length", "type": "i32" }],
+          "returns": "bytes",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "add_into",
+          "kind": "static",
+          "params": [{ "name": "apart", "type": "bytes_mut" }, { "name": "slice", "type": "bytes" }, { "name": "guard", "type": "i32" }],
+          "returns": "void",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "copy_into",
+          "kind": "static",
+          "params": [{ "name": "elements_mut", "type": "buffer_mut<f32>" }, { "name": "elements", "type": "buffer<f32>" }],
+          "returns": "void",
+          "fallible": false,
+          "blocking": false
+        }
+      ]
+    },
+    {
       "name": "Numbers",
       "docs": "Integer types narrower than the wire types, unsigned types, and 64-bit\ntypes.",
       "methods": [

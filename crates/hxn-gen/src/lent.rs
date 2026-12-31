@@ -253,7 +253,7 @@ pub fn closure(host: Host, name: &str, params: &[Type], returns: &Type) -> Strin
             .zip(&names)
             .map(|(ty, name)| match (ty, host) {
                 (Type::Handle { .. }, Host::Cpp) => format!(", Handle::into_raw({name}).cast()"),
-                (Type::Handle { .. }, Host::Hl) => format!(", manage({name}).cast()"),
+                (Type::Handle { .. }, Host::Hl) => format!(", hxn_hl::manage({name}).cast()"),
                 _ => format!(", {name}"),
             })
             .collect();
@@ -316,7 +316,7 @@ fn data_closure(
             (Type::Handle { .. }, Host::Cpp) => {
                 passed.push(format!("Handle::into_raw({a}).cast()"))
             }
-            (Type::Handle { .. }, Host::Hl) => passed.push(format!("manage({a}).cast()")),
+            (Type::Handle { .. }, Host::Hl) => passed.push(format!("hxn_hl::manage({a}).cast()")),
             (Type::Bool, _) if !texts(params, returns) => passed.push(format!("i32::from({a})")),
             _ => passed.push(a.clone()),
         }
@@ -397,34 +397,36 @@ pub fn hl_trampolines(library: &Library) -> String {
             .iter()
             .enumerate()
             .map(|(n, ty)| match crossed(ty) {
-                Type::Bool => format!("box_bool(a{n} != 0)"),
-                Type::F64 => format!("box_f64(a{n})"),
-                Type::Str => format!("box_bytes(utf16(a{n}))"),
-                Type::Bytes => format!("box_bytes(bytes(a{n})), box_i32(a{n}_length)"),
+                Type::Bool => format!("hxn_hl::box_bool(a{n} != 0)"),
+                Type::F64 => format!("hxn_hl::box_f64(a{n})"),
+                Type::Str => format!("hxn_hl::box_bytes(hxn_hl::utf16(a{n}))"),
+                Type::Bytes => {
+                    format!("hxn_hl::box_bytes(hxn_hl::bytes(a{n})), hxn_hl::box_i32(a{n}_length)")
+                }
                 // The VM's pointer to the object, passed as bytes, because a
                 // closure called this way cannot receive a typed pointer. The
                 // wrapper restores its type with a primitive.
-                Type::Handle { .. } => format!("box_bytes(a{n}.cast())"),
-                _ => format!("box_i32(a{n})"),
+                Type::Handle { .. } => format!("hxn_hl::box_bytes(a{n}.cast())"),
+                _ => format!("hxn_hl::box_i32(a{n})"),
             })
             .collect();
         let finish = if crossed(returns) == Type::Str {
             String::from(
-                "    match unsafe { string(call(env.cast(), &mut args).cast()) } {\n        Ok(Some(result)) => {\n            unsafe { out.write(hxn_abi::Buf::from(result.into_bytes())) };\n            Status::OK\n        }\n        Ok(None) => Status::CALLBACK,\n        Err(_) => Status::ENCODING,\n    }\n",
+                "    match unsafe { hxn_hl::string(hxn_hl::call(env.cast(), &mut args).cast()) } {\n        Ok(Some(result)) => {\n            unsafe { out.write(hxn_abi::Buf::from(result.into_bytes())) };\n            Status::OK\n        }\n        Ok(None) => Status::CALLBACK,\n        Err(_) => Status::ENCODING,\n    }\n",
             )
         } else if crossed(returns) == Type::Bytes {
             String::from(
-                "    match unsafe { buffer(call(env.cast(), &mut args).cast()) } {\n        Some(result) => {\n            unsafe { out.write(hxn_abi::Buf::from(result)) };\n            Status::OK\n        }\n        None => Status::CALLBACK,\n    }\n",
+                "    match unsafe { hxn_hl::buffer(hxn_hl::call(env.cast(), &mut args).cast()) } {\n        Some(result) => {\n            unsafe { out.write(hxn_abi::Buf::from(result)) };\n            Status::OK\n        }\n        None => Status::CALLBACK,\n    }\n",
             )
         } else {
             let (unbox, pattern, written) = match crossed(returns) {
-                Type::Void => ("unbox_bool", "Some(true)", "0"),
-                Type::Bool => ("unbox_bool", "Some(result)", "i32::from(result)"),
-                Type::F64 => ("unbox_f64", "Some(result)", "result"),
-                _ => ("unbox_i32", "Some(result)", "result"),
+                Type::Void => ("hxn_hl::unbox_bool", "Some(true)", "0"),
+                Type::Bool => ("hxn_hl::unbox_bool", "Some(result)", "i32::from(result)"),
+                Type::F64 => ("hxn_hl::unbox_f64", "Some(result)", "result"),
+                _ => ("hxn_hl::unbox_i32", "Some(result)", "result"),
             };
             format!(
-                "    match unsafe {{ {unbox}(call(env.cast(), &mut args)) }} {{\n        {pattern} => {{\n            unsafe {{ out.write({written}) }};\n            Status::OK\n        }}\n        _ => Status::CALLBACK,\n    }}\n"
+                "    match unsafe {{ {unbox}(hxn_hl::call(env.cast(), &mut args)) }} {{\n        {pattern} => {{\n            unsafe {{ out.write({written}) }};\n            Status::OK\n        }}\n        _ => Status::CALLBACK,\n    }}\n"
             )
         };
         out.push_str(&format!(

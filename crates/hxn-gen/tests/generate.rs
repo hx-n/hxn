@@ -430,7 +430,7 @@ fn names_follow_each_language() {
             .match_indices("define_prim!(")
             .all(|(at, _)| adapter[at..].starts_with("define_prim!(hlp_audio_"))
     );
-    assert!(adapter.contains("blocking(|| this.drain())"));
+    assert!(adapter.contains("hxn_hl::blocking(|| this.drain())"));
     assert!(adapter.contains("use audio_core::{AudioDevice, Mixer};"));
 
     let header = hxn_gen::c_header(&library);
@@ -507,7 +507,7 @@ fn objects_are_borrowed_going_in_and_owned_coming_out() {
     assert!(c.contains("let mut mixer = Handle::<Mixer>::from_raw(mixer)?.borrow_mut()?;"));
     assert!(c.contains("let fallback = if fallback.is_null() { None } else { Some(Handle::<AudioDevice>::from_raw(fallback)?.borrow()?) };"));
     assert!(c.contains(
-        "this.route(&mut mixer, fallback.as_deref()).map_or(null_mut(), Handle::into_raw)"
+        "this.route(&mut mixer, fallback.as_deref()).map_or(std::ptr::null_mut(), Handle::into_raw)"
     ));
     assert!(c.contains("Ok(Handle::into_raw(this.duplicate()?))"));
     assert!(c.contains(
@@ -516,7 +516,9 @@ fn objects_are_borrowed_going_in_and_owned_coming_out() {
 
     let hl = hxn_gen::hl_adapter(&library, "audio_core");
     assert!(hl.contains("\"PXhxn_handle_Xhxn_handle_Xhxn_handle__Xhxn_handle_\""));
-    assert!(hl.contains("let this = handle::<AudioDevice>(this)?.take()?.ok_or(Fault::Closed)?;"));
+    assert!(hl.contains(
+        "let this = hxn_hl::handle::<AudioDevice>(this)?.take()?.ok_or(Fault::Closed)?;"
+    ));
 
     let header = hxn_gen::c_header(&library);
     assert!(header.contains("hxn_status hxn_audio_audio_device_route(hxn_handle *self, hxn_handle *mixer, hxn_handle *fallback, hxn_handle **out, hxn_buf *err);"));
@@ -702,11 +704,13 @@ fn a_shared_value_is_held_through_an_arc() {
     assert!(c.contains("Ok(Handle::into_raw(Arc::new(Bus::new())))"));
     assert!(c.contains("Ok(Handle::into_raw(Bus::open()))"));
     assert!(c.contains("let this = Handle::<Arc<Bus>>::from_raw(this)?.borrow()?;"));
-    assert!(c.contains("Ok(this.find(name.as_str()?).map_or(null_mut(), Handle::into_raw))"));
+    assert!(
+        c.contains("Ok(this.find(name.as_str()?).map_or(std::ptr::null_mut(), Handle::into_raw))")
+    );
     assert!(c.contains("Tap::new(Arc::clone(&bus))"));
     assert!(c.contains("Ok(i32::from(this.reads(&bus)))"));
     assert!(c.contains(
-        "this.rewire(bus.as_deref().cloned(), old.as_deref().map(Arc::as_ref)).map(Arc::new).map_or(null_mut(), Handle::into_raw)"
+        "this.rewire(bus.as_deref().cloned(), old.as_deref().map(Arc::as_ref)).map(Arc::new).map_or(std::ptr::null_mut(), Handle::into_raw)"
     ));
     assert!(c.contains("Handle::<Arc<Bus>>::from_raw(this)?.take()?;"));
     assert!(c.contains("Ok(i32::from(Arc::ptr_eq(&this, &other)))"));
@@ -715,7 +719,7 @@ fn a_shared_value_is_held_through_an_arc() {
     assert!(c.contains("pub unsafe extern \"C\" fn hxn_audio_bus_weak_close("));
 
     let hl = hxn_gen::hl_adapter(&library, "audio_core");
-    assert!(hl.contains("Ok(manage(Arc::new(Bus::new())))"));
+    assert!(hl.contains("Ok(hxn_hl::manage(Arc::new(Bus::new())))"));
     assert!(hl.contains(
         "define_prim!(hlp_audio_bus_same, hxn_audio_bus_same, \"PXhxn_handle_Xhxn_handle__b\");"
     ));
@@ -909,13 +913,13 @@ fn results_over_time_are_handles_the_library_answers_for() {
     assert_eq!(c.matches("fn hxn_fm_signal_get_float(").count(), 1);
 
     let hl = hxn_gen::hl_adapter(&library, "fm_core");
-    assert!(hl.contains("Ok(manage(AnyStream::from(this.titles())))"));
+    assert!(hl.contains("Ok(hxn_hl::manage(AnyStream::from(this.titles())))"));
     assert!(hl.contains("\"PXhxn_handle_OBi__Xhxn_handle_\""));
     assert!(hl.contains("define_prim!(hlp_fm_outbox_wait, hxn_fm_outbox_wait, \"Pi_b\");"));
     assert!(
         hl.contains("define_prim!(hlp_fm_future_wait, hxn_fm_future_wait, \"PXhxn_handle_i_i\");")
     );
-    assert!(hl.contains("Ok(blocking(|| this.wait_millis(milliseconds)) as i32)"));
+    assert!(hl.contains("Ok(hxn_hl::blocking(|| this.wait_millis(milliseconds)) as i32)"));
     assert!(
         hl.contains("define_prim!(hlp_fm_signal_wait, hxn_fm_signal_wait, \"PXhxn_handle_ii_i\");")
     );
@@ -1091,7 +1095,9 @@ impl Mesh {
     assert!(hl.contains("\"PP_b_v\""));
     assert!(hl.contains("let f = Callback::from_raw(lent_id_to_b as LentIDToB, f.cast(), None);"));
     assert!(hl.contains("unsafe extern \"C\" fn lent_id_to_b(env: *mut c_void, a0: i32, a1: f64, out: *mut i32) -> Status"));
-    assert!(hl.contains("let mut args: [*mut vdynamic; 2] = [box_i32(a0), box_f64(a1)];"));
+    assert!(hl.contains(
+        "let mut args: [*mut vdynamic; 2] = [hxn_hl::box_i32(a0), hxn_hl::box_f64(a1)];"
+    ));
     assert_eq!(hl.matches("fn lent_to_v(").count(), 1);
 
     let header = hxn_gen::c_header(&library);
@@ -1157,8 +1163,8 @@ impl Numbers {
     }
     let hl = hxn_gen::hl_adapter(&library, "wide_core");
     assert!(hl.contains("PBi_OiB_"));
-    assert!(hl.contains("box_bytes(bytes(a0)), box_i32(a0_length)"));
-    assert!(hl.contains("buffer(call(env.cast(), &mut args).cast())"));
+    assert!(hl.contains("hxn_hl::box_bytes(hxn_hl::bytes(a0)), hxn_hl::box_i32(a0_length)"));
+    assert!(hl.contains("hxn_hl::buffer(hxn_hl::call(env.cast(), &mut args).cast())"));
     let files = classes(&library);
     let class = &files[0].text;
     assert!(class.contains("f:(haxe.Int64) -> haxe.Int64"));
@@ -1852,7 +1858,7 @@ impl Thing {
     }
     let hl = hxn_gen::hl_adapter(&library, "thing");
     assert!(hl.contains("let Ok(a0) = a0.as_str() else {"));
-    assert!(hl.contains("box_bytes(utf16(a0)), box_bool(a1 != 0)"));
+    assert!(hl.contains("hxn_hl::box_bytes(hxn_hl::utf16(a0)), hxn_hl::box_bool(a1 != 0)"));
     assert!(hl.contains("PBb_OBi_"), "{hl}");
     let glue = hxn_gen::cpp_glue(&library);
     assert!(
@@ -1906,8 +1912,8 @@ impl Thing {
     ));
     assert!(c.contains("Thing::each(|a0, a1| call_yo_to_v(&f, a0, Handle::into_raw(a1).cast()))"));
     let hl = hxn_gen::hl_adapter(&library, "thing");
-    assert!(hl.contains("Thing::join(|a0, a1| call_yo_to_v(&f, a0, manage(a1).cast()))"));
-    assert!(hl.contains("box_bytes(bytes(a0)), box_i32(a0_length), box_bytes(a1.cast())"));
+    assert!(hl.contains("Thing::join(|a0, a1| call_yo_to_v(&f, a0, hxn_hl::manage(a1).cast()))"));
+    assert!(hl.contains("hxn_hl::box_bytes(hxn_hl::bytes(a0)), hxn_hl::box_i32(a0_length), hxn_hl::box_bytes(a1.cast())"));
     assert!(hl.contains("let mut args: [*mut vdynamic; 3]"));
     assert!(hl.contains("PBiB_b"), "{hl}");
     // The primitive that restores the type of a pointer to an object passed
@@ -2053,8 +2059,11 @@ impl Thing {
     let hl = hxn_gen::hl_adapter(&library, "thing");
     // A blocking call decodes its data before the closure, whose `?` converts
     // only the function's own error.
-    assert!(hl.contains("blocking(|| this.settle(mode))?"), "{hl}");
-    assert!(hl.contains("fn hxn_thing_thing_open(options: *mut vbyte, options_length: i32, mode: i32, out: *mut i32) -> *mut vbyte"));
+    assert!(
+        hl.contains("hxn_hl::blocking(|| this.settle(mode))?"),
+        "{hl}"
+    );
+    assert!(hl.contains("fn hxn_thing_thing_open(options: *mut vbyte, hxn_options_length: i32, mode: i32, out: *mut i32) -> *mut vbyte"));
 
     // The Haxe classes of data are plain Haxe, the same for every runtime.
     let hl_files = classes(&library);
@@ -2932,7 +2941,7 @@ impl Thing {
     assert!(hl.contains("define_prim!(hlp_thing_stream_next_list_mode, hxn_thing_stream_next_list_mode, \"PXhxn_handle_Ri_B\");"));
     // Bytes a callback returns are a `haxe.io.Bytes`, read directly.
     assert!(hl.contains("\"PPi_OiB_Ri_B\""));
-    assert!(hl.contains("buffer(call(env.cast(), &mut args).cast())"));
+    assert!(hl.contains("hxn_hl::buffer(hxn_hl::call(env.cast(), &mut args).cast())"));
     assert!(
         hxn_gen::cpp_glue(&library).contains("hxn::give_bytes((Array<unsigned char>)result, out)")
     );
@@ -3167,17 +3176,17 @@ fn a_slice_of_numbers_is_a_typed_buffer_lent_for_the_call() {
         "let mut positions = hxn_abi::ElementsMut::<f32>::new(positions.into_bytes()?)?;"
     ));
     assert!(c.contains("let masses = hxn_abi::Elements::<f64>::new(masses.as_bytes()?)?;"));
-    assert!(c.contains("apart(positions.addresses(), masses.addresses())?;"));
+    assert!(c.contains("hxn_abi::apart(positions.addresses(), masses.addresses())?;"));
     assert!(c.contains("Physics::step(&mut positions, &masses, &indices)"));
     assert!(c.contains("let values = <[i32]>::to_vec(&values);"));
 
     let hl = hxn_gen::hl_adapter(&library, "physics_core");
     assert!(hl.contains("indices: *mut vbyte)"));
     assert!(hl.contains(
-        "let indices = hxn_abi::Elements::<u16>::new(elements(indices, 2)?.as_bytes()?)?;"
+        "let indices = hxn_abi::Elements::<u16>::new(hxn_hl::elements(indices, 2)?.as_bytes()?)?;"
     ));
     assert!(hl.contains(
-        "apart(elements_mut(positions, 4)?.addresses(), elements(masses, 8)?.addresses())?;"
+        "hxn_abi::apart(hxn_hl::elements_mut(positions, 4)?.addresses(), hxn_hl::elements(masses, 8)?.addresses())?;"
     ));
 
     let physics = &classes(&library)[0].text;
@@ -3263,6 +3272,49 @@ fn rayzor_lists_each_export_with_its_kinds() {
 }
 
 #[test]
+fn rayzor_passes_bytes_and_data() {
+    let (_, adapter, classes) = rayzor(
+        "#[hxn::data]\npub enum Kind {\n    A,\n    B,\n}\n\n#[hxn::data]\npub struct Entry {\n    pub name: String,\n}\n\n#[hxn::function]\npub fn mix(from: &[u8], into: &mut [u8]) -> Vec<u8> { todo!() }\n\n#[hxn::function]\npub fn file(entry: &Entry, kind: Kind) -> Result<Kind, Entry> { todo!() }\n",
+    );
+    // Checked before either argument is a reference.
+    let checked = adapter.find(
+        "apart(hxn_rayzor::slice(into)?.addresses(), hxn_rayzor::slice(from)?.addresses())?;",
+    );
+    let opened = adapter.find("hxn_rayzor::slice_mut(into)?.into_bytes()?");
+    assert!(checked.is_some() && checked < opened, "{adapter}");
+    assert!(
+        adapter.contains("hxn_rayzor::slice(entry)?.as_bytes()?"),
+        "{adapter}"
+    );
+    assert!(adapter.contains("let kind = kind as i32;"), "{adapter}");
+    assert!(adapter.contains("fn hxn_tokens_thrown"), "{adapter}");
+    let text = |path: &str| {
+        &classes
+            .iter()
+            .find(|file| file.path == path)
+            .unwrap_or_else(|| panic!("no {path}"))
+            .text
+    };
+    let namespace = text("Tokens.hx");
+    assert!(
+        namespace.contains(
+            "public static function mix(from:haxe.io.Bytes, into:haxe.io.Bytes):haxe.io.Bytes"
+        ),
+        "{namespace}"
+    );
+    assert!(
+        namespace.contains("HxnTokensNative.tokens_file(entryBytes, kind)"),
+        "{namespace}"
+    );
+    assert!(namespace.contains(".typed(error);"), "{namespace}");
+    assert!(
+        text("HxnTokensNative.hx")
+            .contains("public static function thrown_take():Null<haxe.io.Bytes>")
+    );
+    text("EntryException.hx");
+}
+
+#[test]
 fn rayzor_refuses_a_type_it_does_not_bind_by_name() {
     for (source, refused) in [
         (
@@ -3270,7 +3322,7 @@ fn rayzor_refuses_a_type_it_does_not_bind_by_name() {
             "`Tally` is a shared interface",
         ),
         (
-            "#[hxn::interface]\npub struct Image;\n\n#[hxn::methods]\nimpl Image {\n    pub fn load(&mut self, pixels: &[u8]) {}\n}\n",
+            "#[hxn::interface]\npub struct Image;\n\n#[hxn::methods]\nimpl Image {\n    pub fn load(&mut self, pixels: &[f32]) {}\n}\n",
             "`Image::load` has a parameter, `pixels`,",
         ),
         (
@@ -3285,5 +3337,37 @@ fn rayzor_refuses_a_type_it_does_not_bind_by_name() {
             message.ends_with("hxn does not bind for Rayzor"),
             "{message}"
         );
+    }
+}
+
+#[test]
+fn a_parameter_can_have_the_name_of_anything_in_an_adapter() {
+    let source = "#[hxn::interface]\npub struct Named;\n\n#[hxn::methods]\nimpl Named {\n    pub fn reversed(bytes: &[u8]) -> Vec<u8> { Vec::new() }\n    pub fn joined(string: &str, utf16: &str) -> String { String::new() }\n    pub fn add_into(apart: &mut [u8], slice: &[u8], guard: i32) {}\n    pub fn cut(data: &[u8], data_length: i32) {}\n    pub fn listed(stream: i32, sender: i32) -> Vec<Thing> { Vec::new() }\n}\n\n#[hxn::interface]\npub struct Thing;\n\n#[hxn::methods]\nimpl Thing {}\n";
+    let library = parse("named", source).unwrap();
+    let c = hxn_gen::c_adapter(&library, "named_core");
+    let hl = hxn_gen::hl_adapter(&library, "named_core");
+    assert!(hl.contains("hxn_hl::bytes(&data)"), "{hl}");
+    assert!(hl.contains("let string = hxn_hl::string(string)?"), "{hl}");
+    assert!(
+        hl.contains("data: *mut vbyte, hxn_data_length: i32, data_length: i32"),
+        "{hl}"
+    );
+    for adapter in [&c, &hl] {
+        assert!(adapter.contains("hxn_abi::apart("), "{adapter}");
+        // The names bound for a list come after the call that uses them.
+        let call = adapter.find("Named::listed(stream, sender)").unwrap();
+        assert!(call < adapter.find("let (sender, stream)").unwrap());
+        // Only types and macros are imported, so that every function is
+        // called by its path.
+        for line in adapter
+            .lines()
+            .filter(|line| line.starts_with("use hxn_abi::") || line.starts_with("use hxn_hl::"))
+        {
+            for name in [
+                "apart", "bytes", "guard", "handle", "manage", "prim", "slice", "string",
+            ] {
+                assert!(!line.contains(&format!(" {name},")), "{line}");
+            }
+        }
     }
 }

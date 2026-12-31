@@ -3,7 +3,7 @@
 //! A Rayzor plugin is a shared library that lists its functions and the Haxe
 //! extern method each implements. A
 //! function takes and returns 64-bit integers, floats, booleans and pointers.
-//! Text arrives as a pointer to the runtime's string.
+//! Text and bytes arrive as a pointer to the runtime's object.
 //!
 //! A failure is not raised from native code. [`call`] keeps its message for
 //! the thread, and the binding takes it with [`failure`] and throws it once
@@ -12,7 +12,7 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 
-use hxn_abi::{Failure, Fault, Handle, RawHandle, catch, release};
+use hxn_abi::{Failure, Fault, Handle, RawHandle, Slice, SliceMut, catch, release};
 
 /// A string or bytes object of the runtime.
 pub type Object = *mut c_void;
@@ -21,6 +21,10 @@ unsafe extern "C" {
     fn rayzor_plugin_string_data(value: *const c_void) -> *const u8;
     fn rayzor_plugin_string_len(value: *const c_void) -> usize;
     fn rayzor_plugin_string_new(data: *const u8, len: usize) -> Object;
+    fn rayzor_plugin_bytes_data(value: *const c_void) -> *const u8;
+    fn rayzor_plugin_bytes_data_mut(value: Object) -> *mut u8;
+    fn rayzor_plugin_bytes_len(value: *const c_void) -> usize;
+    fn rayzor_plugin_bytes_new(data: *const u8, len: usize) -> Object;
 }
 
 /// The plugin ABI version these declarations match. Rayzor rejects a library
@@ -210,6 +214,58 @@ pub unsafe fn text<'a>(value: Object) -> Result<&'a str, Fault> {
 /// A new string of the runtime, which the caller owns.
 pub fn string(text: &str) -> Object {
     unsafe { rayzor_plugin_string_new(text.as_ptr(), text.len()) }
+}
+
+/// The memory of a bytes object.
+///
+/// # Safety
+/// `value` is null or a bytes object that lives through `'a`, and nothing
+/// writes it while the result is used.
+pub unsafe fn slice<'a>(value: Object) -> Result<Slice<'a>, Fault> {
+    if value.is_null() {
+        return Err(Fault::Null);
+    }
+    unsafe {
+        Ok(Slice::from_raw(
+            rayzor_plugin_bytes_data(value),
+            rayzor_plugin_bytes_len(value),
+        ))
+    }
+}
+
+/// The memory of a bytes object, to write.
+///
+/// # Safety
+/// As for [`slice`], and nothing else reads it while the result is used.
+pub unsafe fn slice_mut<'a>(value: Object) -> Result<SliceMut<'a>, Fault> {
+    if value.is_null() {
+        return Err(Fault::Null);
+    }
+    unsafe {
+        Ok(SliceMut::from_raw(
+            rayzor_plugin_bytes_data_mut(value),
+            rayzor_plugin_bytes_len(value),
+        ))
+    }
+}
+
+/// A new bytes object of the runtime, which the caller owns.
+pub fn bytes(value: &[u8]) -> Result<Object, Fault> {
+    let made = unsafe { rayzor_plugin_bytes_new(value.as_ptr(), value.len()) };
+    if made.is_null() {
+        return Err(Fault::TooLarge);
+    }
+    Ok(made)
+}
+
+/// The value of the failure this thread just met, as a bytes object, or null
+/// if it had none.
+pub fn thrown() -> Object {
+    let value = hxn_abi::thrown::take();
+    if value.is_empty() {
+        return std::ptr::null_mut();
+    }
+    bytes(&value).unwrap_or(std::ptr::null_mut())
 }
 
 /// The handle an object holds. An object that was closed holds null, because

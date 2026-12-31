@@ -409,6 +409,30 @@ class Generated {
 		counter.close();
 	}
 
+	// Parameters named like the functions and variables of the adapters.
+	static function named() {
+		var one = new Named(1), two = new Named(2);
+		var sum = one.sum(two, null), more = one.sum(two, sum);
+		check("objects under a helper's name", sum.value() == 3 && more.value() == 6);
+		var same = Named.same(4, 4);
+		check("a nullable object", same != null && same.value() == 4 && Named.same(4, 5) == null);
+		var listed = Named.listed(7, 8);
+		check("a list", [for (item in listed) item.value()].join(",") == "7,8");
+		check("bytes", Named.reversed(haxe.io.Bytes.ofString("abc")).toString() == "cba");
+		check("text", Named.joined("hé", "llo") == "héllo");
+		check("bytes and a length", Named.cut(haxe.io.Bytes.ofString("abcd"), 2).toString() == "ab");
+		var written = haxe.io.Bytes.ofString("ab");
+		Named.addInto(written, haxe.io.Bytes.ofHex("0101"), 1);
+		check("bytes written through", written.toString() == "cd");
+		var from = new hxn.Float32Buffer(2), to = new hxn.Float32Buffer(2);
+		from[0] = 1.5;
+		from[1] = 2.5;
+		Named.copyInto(to, from);
+		check("typed buffers", to[0] == 1.5 && to[1] == 2.5);
+		for (object in [one, two, sum, more, same].concat([for (item in listed) item]))
+			object.close();
+	}
+
 	static function buffers() {
 		var values = new hxn.Float32Buffer(4);
 		values[0] = 1.5;
@@ -1204,6 +1228,7 @@ class Generated {
 		logging();
 		functions();
 		numbers();
+		named();
 		buffers();
 		data();
 		atomics();

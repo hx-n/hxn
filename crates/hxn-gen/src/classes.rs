@@ -486,7 +486,7 @@ fn weak(library: &Library, interface: &Interface) -> String {
     )
 }
 
-fn thrown_file(library: &Library) -> String {
+pub(crate) fn thrown_file(library: &Library) -> String {
     format!(
         "{HEADER}/**\n\t{THROWN_DOCS}\n**/\n@:noCompletion class {name} {{\n\tpublic static function typed(error:haxe.Exception):haxe.Exception {{\n\t\tvar data = {native}.thrown_take();\n\t\tif (data == null)\n\t\t\treturn error;\n\t\treturn read(error, new haxe.io.BytesInput(data));\n\t}}\n{read}",
         native = native_class(library),

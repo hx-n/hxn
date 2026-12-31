@@ -30,19 +30,24 @@ compiler does not see then throws "handle is closed".
 ## Adapter
 
 `hxn_gen::rayzor_adapter` writes functions that take and return 64-bit
-integers, floats and pointers. Text arrives as a pointer to Rayzor's string.
-Tables list each function and the method of the extern class that it
-implements. `hxn-rayzor` declares the layout of the tables and imports
-Rayzor's string functions.
+integers, floats and pointers. Text and bytes arrive as a pointer to Rayzor's
+string or bytes object. A call reads and writes the memory of the bytes object
+itself, without a copy. Tables list each function and the method of the extern
+class that it implements. `hxn-rayzor` declares the layout of the tables and
+imports Rayzor's string and bytes functions.
+
+Plain data crosses as bytes, in the encoding that every runtime uses. The
+generated data classes are the same ones as on the other runtimes.
 
 Native code does not raise an exception. A function that fails keeps the
 message for its thread and returns zero. The native class then takes the
-message and throws it.
+message and throws it. When the library failed with a data type of its own,
+the generated class catches that exception and throws the typed one.
 
 `hxn_gen::rayzor_classes` writes the native class as plain Haxe, so
 `hxn.Native` has no Rayzor implementation. The adapter's functions pass
-booleans, numbers, text and objects with one owner. For an item of any other
-type, `hxn` stops the build and prints the name of the item.
+booleans, numbers, text, bytes, plain data and objects with one owner. For an
+item of any other type, `hxn` stops the build and prints the name of the item.
 
 ## Running a program
 

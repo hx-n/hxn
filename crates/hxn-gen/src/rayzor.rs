@@ -8,9 +8,16 @@
 //! Rust signatures. `close()` frees the handle as well as the value, since no
 //! finalizer runs later.
 
-use crate::haxe::{File, HEADER, NAMESPACE_DOCS, docs, in_package, own_close, signature_with};
-use crate::model::{Interface, Library, Method, Receiver, Type};
-use crate::names::{export, has_receiver, haxe_param, local, native_class};
+use crate::classes::thrown_file;
+use crate::data;
+use crate::haxe::{
+    File, HEADER, NAMESPACE_DOCS, body, docs, in_package, own_close, read, signature_with, thrown,
+    written,
+};
+use crate::model::{Data, Interface, Library, Method, Receiver, Type};
+use crate::names::{
+    export, has_receiver, haxe_param, local, native_class, thrown_class, thrown_export,
+};
 use crate::rust;
 
 /// The first item of the library that the Rayzor binding has no form for, as
@@ -34,9 +41,16 @@ fn unsupported(method: &Method) -> Option<String> {
     let taken = method.params.iter().find_map(|param| {
         let crosses = matches!(
             param.ty,
-            Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::Str | Type::Handle { .. }
+            Type::Bool
+                | Type::I32
+                | Type::I64
+                | Type::F64
+                | Type::Str
+                | Type::Bytes
+                | Type::BytesMut
+                | Type::Handle { .. }
         );
-        (!crosses || param.data.is_some())
+        (!crosses || param.elements.is_some())
             .then(|| format!("has a parameter, `{}`, of a type", param.name))
     });
     let returned = !matches!(
@@ -47,12 +61,10 @@ fn unsupported(method: &Method) -> Option<String> {
             | Type::I64
             | Type::F64
             | Type::Str
+            | Type::Bytes
             | Type::Handle { .. }
-    ) || method.returns_data.is_some();
-    let failed = method.error.is_some();
-    let what = taken
-        .or_else(|| returned.then(|| String::from("has a result of a type")))
-        .or_else(|| failed.then(|| String::from("fails with an error of a type")))?;
+    );
+    let what = taken.or_else(|| returned.then(|| String::from("has a result of a type")))?;
     Some(format!("{what} that hxn does not bind for Rayzor"))
 }
 
@@ -64,7 +76,7 @@ fn crossing(ty: &Type) -> (&'static str, &'static str) {
         Type::Bool => ("i64", "Bool"),
         Type::I32 | Type::I64 => ("i64", "I64"),
         Type::F64 => ("f64", "F64"),
-        Type::Str => ("Object", "Ptr"),
+        Type::Str | Type::Bytes | Type::BytesMut => ("Object", "Ptr"),
         Type::Handle { .. } => ("RawHandle", "Ptr"),
         _ => unreachable!("rejected by rayzor_unsupported"),
     }
@@ -100,12 +112,27 @@ fn method(library: &Library, interface: &Interface, method: &Method) -> (String,
         let (ty, kind) = crossing(&param.ty);
         params.push(format!("{name}: {ty}"));
         kinds.push(kind);
+        if let Some(data) = &param.data {
+            if matches!(data, Data::Enum(_)) {
+                body.push(format!("let {name} = {name} as i32;"));
+            }
+            let (statement, argument) = rust::decoded(
+                param,
+                data,
+                &format!("hxn_rayzor::slice({name})?.as_bytes()?"),
+            );
+            body.extend(statement);
+            arguments.push(argument);
+            continue;
+        }
         arguments.push(match &param.ty {
             // Only the low byte of a boolean is defined.
             Type::Bool => format!("{name} & 0xff != 0"),
             Type::I32 => rust::narrowed(param.number, &format!("{name} as i32")),
             Type::I64 | Type::F64 => rust::narrowed(param.number, name),
             Type::Str => format!("hxn_rayzor::text({name})?"),
+            Type::Bytes => format!("hxn_rayzor::slice({name})?.as_bytes()?"),
+            Type::BytesMut => format!("hxn_rayzor::slice_mut({name})?.into_bytes()?"),
             Type::Handle {
                 interface,
                 nullable,
@@ -131,7 +158,13 @@ fn method(library: &Library, interface: &Interface, method: &Method) -> (String,
             _ => unreachable!("rejected by rayzor_unsupported"),
         });
     }
-    let call = rust::call(interface, method, &arguments);
+    body.splice(
+        0..0,
+        rust::apart_checks(method, |param| {
+            format!("hxn_rayzor::slice({})?.addresses()", param.name)
+        }),
+    );
+    let call = rust::encoded(method, rust::call(interface, method, &arguments));
     let (returns, kind) = crossing(&method.returns);
     body.push(match &method.returns {
         Type::Void => format!("{call};\n            Ok(())"),
@@ -141,6 +174,7 @@ fn method(library: &Library, interface: &Interface, method: &Method) -> (String,
         ),
         Type::I64 | Type::F64 => format!("Ok({})", rust::widened(method.returns_number, &call)),
         Type::Str => format!("Ok(hxn_rayzor::string({call}.as_ref()))"),
+        Type::Bytes => format!("Ok(hxn_rayzor::bytes({call}.as_ref())?)"),
         Type::Handle { .. } => rust::handed(library, method, &call, "Handle::into_raw"),
         _ => unreachable!("rejected by rayzor_unsupported"),
     });
@@ -181,9 +215,11 @@ fn native_name(library: &Library) -> String {
 pub fn rayzor_adapter(library: &Library, core: &str) -> String {
     let mut out = String::from(rust::HEADER);
     out.push_str(
-        "\n#[allow(unused_imports)]\nuse std::ptr::null_mut;\n\n#[allow(unused_imports)]\nuse hxn_abi::{Fault, Handle, RawHandle};\n#[allow(unused_imports)]\nuse hxn_rayzor::{Kind, Method, Object, Plugin, Symbol};\n",
+        "\n#[allow(unused_imports)]\nuse hxn_abi::{Fault, Handle, RawHandle, Status};\n#[allow(unused_imports)]\nuse hxn_rayzor::{Kind, Method, Object, Plugin, Symbol};\n",
     );
     out.push_str(&rust::imports(library, core));
+    out.push_str(&data::rust_codec(library));
+    out.push_str(&data::rust_throwers(library));
     let mut exports = Vec::new();
     for interface in &library.interfaces {
         for m in &interface.methods {
@@ -222,6 +258,18 @@ pub fn rayzor_adapter(library: &Library, core: &str) -> String {
         params: Vec::new(),
         returns: "Ptr",
     });
+    if !library.errors().is_empty() {
+        let symbol = thrown_export(library);
+        out.push_str(&format!(
+            "\n// The value of the failure just thrown, or null if it had none.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {symbol}() -> Object {{\n    hxn_rayzor::thrown()\n}}\n"
+        ));
+        exports.push(Export {
+            symbol,
+            method: String::from("thrown_take"),
+            params: Vec::new(),
+            returns: "Ptr",
+        });
+    }
     let class = native_name(library);
     out.push_str("\nstatic METHODS: &[Method] = &[\n");
     for export in &exports {
@@ -257,6 +305,7 @@ fn extern_type(ty: &Type) -> &'static str {
         Type::I64 => "haxe.Int64",
         Type::F64 => "Float",
         Type::Str => "String",
+        Type::Bytes | Type::BytesMut => "haxe.io.Bytes",
         Type::Handle { .. } => "hxn.Handle",
         _ => unreachable!("rejected by rayzor_unsupported"),
     }
@@ -319,6 +368,21 @@ pub fn rayzor_classes(library: &Library) -> Vec<File> {
             );
         }
     }
+    files.extend(data::haxe_files(library));
+    let mut taken = String::new();
+    if !library.errors().is_empty() {
+        files.push(File {
+            path: format!("{}.hx", thrown_class(library)),
+            text: thrown_file(library),
+        });
+        declared.push_str(&format!(
+            "\t@:native(\"{}\") static function thrown_take():Null<haxe.io.Bytes>;\n",
+            thrown_export(library)
+        ));
+        taken = format!(
+            "\n\tpublic static function thrown_take():Null<haxe.io.Bytes>\n\t\treturn {externs}.thrown_take();\n"
+        );
+    }
     files.push(File {
         path: format!("{externs}.hx"),
         text: format!(
@@ -330,7 +394,7 @@ pub fn rayzor_classes(library: &Library) -> Vec<File> {
     files.push(File {
         path: format!("{native}.hx"),
         text: format!(
-            "{HEADER}/** Calls the library, and throws the failure a call met once it has returned. **/\n@:noCompletion class {native} {{\n\tstatic function check():Void {{\n\t\tvar message = {externs}.failure();\n\t\tif (message != null)\n\t\t\tthrow new haxe.Exception(message);\n\t}}\n{called}}}\n"
+            "{HEADER}/** Calls the library, and throws the failure a call met once it has returned. **/\n@:noCompletion class {native} {{\n\tstatic function check():Void {{\n\t\tvar message = {externs}.failure();\n\t\tif (message != null)\n\t\t\tthrow new haxe.Exception(message);\n\t}}\n{called}{taken}}}\n"
         ),
     });
     in_package(library, files)
@@ -375,8 +439,16 @@ fn haxe_method(library: &Library, interface: &Interface, method: &Method) -> Str
     if has_receiver(method) {
         arguments.push(String::from(if owned { "hxnTake()" } else { "hxnRaw" }));
     }
+    let mut lines = Vec::new();
     for param in &method.params {
-        let name = haxe_param(&param.name);
+        let mut name = haxe_param(&param.name);
+        if let Some(data) = &param.data
+            && param.ty == Type::Bytes
+        {
+            let (statements, bytes) = written(&name, data);
+            lines.extend(statements);
+            name = bytes;
+        }
         arguments.push(match &param.ty {
             Type::Handle { interface, .. } if param.taken => {
                 format!("{interface}.hxnTaken({name})")
@@ -391,18 +463,25 @@ fn haxe_method(library: &Library, interface: &Interface, method: &Method) -> Str
         local(&interface.name, &method.name),
         arguments.join(", ")
     );
-    let body = match &method.returns {
-        _ if method.constructor => format!("\n\t\thxnRaw = {call};\n"),
-        Type::Void => format!("\n\t\t{call};\n"),
-        Type::Handle {
-            interface,
-            nullable: false,
-        } => format!("\n\t\treturn {interface}.hxnAdopt({call});\n"),
-        Type::Handle { interface, .. } => format!(
-            " {{\n\t\tvar made = {call};\n\t\tif (made == null)\n\t\t\treturn null;\n\t\treturn {interface}.hxnAdopt(made);\n\t}}\n"
-        ),
-        _ => format!("\n\t\treturn {call};\n"),
-    };
+    match (&method.returns, &method.returns_data) {
+        _ if method.constructor => lines.push(format!("hxnRaw = {call};")),
+        (Type::Void, _) => lines.push(format!("{call};")),
+        (Type::Bytes, Some(data)) => lines.extend(read(data, &call)),
+        (
+            Type::Handle {
+                interface,
+                nullable: false,
+            },
+            _,
+        ) => lines.push(format!("return {interface}.hxnAdopt({call});")),
+        (Type::Handle { interface, .. }, _) => {
+            lines.push(format!("var made = {call};"));
+            lines.push(String::from("if (made == null)\n\t\t\treturn null;"));
+            lines.push(format!("return {interface}.hxnAdopt(made);"));
+        }
+        _ => lines.push(format!("return {call};")),
+    }
+    let body = body(&[], &lines, thrown(library, method).as_deref());
     // A plain parameter of a `@:move` type takes the object, so one the
     // library borrows is marked.
     let signature = signature_with(method, |param| match &param.ty {
