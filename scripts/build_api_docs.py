@@ -601,7 +601,7 @@ def build(repo, offline):
         for t in sorted(everything.values(), key=lambda t: (t['name'].lower(), t['lib'])))
     sidebar = '    <aside class="tutorial-sidebar api-sidebar"><nav aria-label="Libraries"><a class="tutorial-index-link" href="/api/" aria-current="page">API reference</a>' + ''.join(
         f'<a href="{lib_url(lib["name"])}">{escape(lib["name"])} <span>{escape(lib["version"])}</span></a>' for lib in LIBRARIES) + '</nav></aside>'
-    description = 'The Haxe API of every hxn library at its released version: hxn, hxn-window, hxn-av, hxn-audio, hxn-file, hxn-assets, hxn-text, hxnsl, hxn-gpu and the hxn GPU drivers.'
+    description = 'The Haxe API of every hxn library at its released version: hxn, hxn-window, hxn-av, hxn-audio, hxn-file, hxn-assets, hxn-graphdb, hxn-text, hxnsl, hxn-gpu and the hxn GPU drivers.'
     body = (sidebar + '\n    <article id="content" class="lesson"><header class="lesson-heading"><p class="eyebrow">API</p>'
             f'<h1>API reference</h1><p class="lesson-description">{escape(description)}</p></header>'
             f'<div class="tutorial-cards">{cards}</div>'
