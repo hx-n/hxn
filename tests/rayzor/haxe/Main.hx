@@ -46,11 +46,39 @@ class Main {
 		a.close();
 		b.close();
 		Sys.println(Token.live());
+		door();
+		Sys.println(Token.live());
+		unclosed();
+		Sys.println(Token.live());
+		Sys.println(caught(thrown));
+		Sys.println(Token.live());
 		bytes();
 		data();
 		buffers();
 		cells();
 		hxn.Loop.exit(0);
+	}
+
+	// Each object is released where its owner goes out of scope.
+	static function door() {
+		var door = new Door(5);
+		Sys.println(door.close() + " " + door.isOpen() + " " + Token.live());
+	}
+
+	static function unclosed() {
+		var made = new Token(6);
+		var twin = made.twin();
+		for (i in 0...2) {
+			var each = new Token(i);
+			Sys.println(each.id() + " " + Token.live());
+		}
+		Sys.println(twin.id() + " " + Token.live());
+	}
+
+	static function thrown() {
+		var made = new Token(7);
+		if (made.id() == 7)
+			throw new haxe.Exception("left");
 	}
 
 	static function bytes() {

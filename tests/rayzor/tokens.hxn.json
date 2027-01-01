@@ -123,6 +123,36 @@
       ]
     },
     {
+      "name": "Door",
+      "docs": "A token with a `close` of its own, which the object outlives.",
+      "methods": [
+        {
+          "name": "new",
+          "kind": "constructor",
+          "params": [{ "name": "id", "type": "i32" }],
+          "returns": "Door",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "close",
+          "kind": "mutating",
+          "params": [],
+          "returns": "i32",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "is_open",
+          "kind": "method",
+          "params": [],
+          "returns": "bool",
+          "fallible": false,
+          "blocking": false
+        }
+      ]
+    },
+    {
       "name": "Tokens",
       "namespace": true,
       "methods": [
@@ -204,6 +234,58 @@
           "kind": "static",
           "params": [{ "name": "into", "type": "bytes_mut" }, { "name": "from", "type": "bytes" }],
           "returns": "void",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "total",
+          "kind": "static",
+          "params": [{ "name": "of", "type": "buffer<f32>" }],
+          "returns": "f64",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "twice",
+          "docs": "Doubles each element.",
+          "kind": "static",
+          "params": [{ "name": "into", "type": "buffer_mut<f64>" }],
+          "returns": "void",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "widen",
+          "docs": "Writes the elements of `from`, as far as the shorter one goes.",
+          "kind": "static",
+          "params": [{ "name": "from", "type": "buffer<i16>" }, { "name": "into", "type": "buffer_mut<i32>" }],
+          "returns": "void",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "ones",
+          "kind": "static",
+          "params": [{ "name": "of", "type": "buffer<u32>" }],
+          "returns": "u32",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "countdown",
+          "docs": "Fills `into` with a count down to `to`.",
+          "kind": "static",
+          "params": [{ "name": "into", "type": "buffer_mut<u16>" }, { "name": "to", "type": "u16" }],
+          "returns": "void",
+          "fallible": false,
+          "blocking": false
+        },
+        {
+          "name": "work",
+          "docs": "Counts `progress` up by `steps`, and sets `done`.",
+          "kind": "static",
+          "params": [{ "name": "steps", "type": "i32" }, { "name": "progress", "type": "atomic_i32" }, { "name": "done", "type": "atomic_flag" }],
+          "returns": "bool",
           "fallible": false,
           "blocking": false
         },

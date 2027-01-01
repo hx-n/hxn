@@ -79,6 +79,32 @@ impl Token {
     }
 }
 
+/// A token with a `close` of its own, which the object outlives.
+#[hxn::interface]
+pub struct Door {
+    token: Token,
+    open: bool,
+}
+
+#[hxn::methods]
+impl Door {
+    pub fn new(id: i32) -> Self {
+        Self {
+            token: token(id),
+            open: true,
+        }
+    }
+
+    pub fn close(&mut self) -> i32 {
+        self.open = false;
+        self.token.id
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+}
+
 #[hxn::function]
 pub fn flip(on: bool) -> bool {
     !on

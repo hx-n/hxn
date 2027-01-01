@@ -20,11 +20,15 @@ Rust signatures decide what each call does:
 | `T`, `Option<T>` | `@:owned`: the caller gives the object away. |
 | Returns `T`, `Option<T>` | A new object, which the caller owns. |
 
-The public API has the same names and types on every runtime. `close()` is
-`@:consume`, and it frees both the value and its handle, because no finalizer
-runs later. An object that is not closed or given away is never released.
-[`hxn check --handles`](handles.md#open-objects) finds such objects on every
-runtime.
+The public API has the same names and types on every runtime. Each class also
+has `@:derive(Drop)`, and its `drop()` frees the value and the handle. Rayzor's
+compiler calls `drop()` where the owner of the object goes out of scope.
+`close()` is `@:consume`, and it releases the object at a point that the
+program chooses. If a library gives an interface a `close` of its own, as
+`Window` has, that method borrows the object, and `drop()` releases it.
+
+[`hxn check --handles`](handles.md#open-objects) lists the objects that are
+still open when the program exits.
 
 Closing or giving away an object also sets its handle to null. A use that the
 compiler does not see then throws "handle is closed".

@@ -3229,7 +3229,8 @@ fn rayzor_classes_state_who_owns_each_object() {
     );
     let token = &classes[0].text;
     for line in [
-        "@:move\nclass Token {",
+        "@:derive(Drop)\n@:move\nclass Token {",
+        "public function drop():Void\n\t\tHxnTokensNative.token_drop(hxnTake());",
         "public function see(@:borrow other:Token, @:borrow extra:Null<Token>):Void",
         "public function eat(@:owned other:Token):Void",
         "@:consume public function finish():Int",
@@ -3444,6 +3445,22 @@ fn the_open_objects_of_each_class_are_counted_by_position() {
         "{}",
         memory.text
     );
+}
+
+#[test]
+fn rayzor_drops_an_object_with_a_close_of_its_own() {
+    let (_, adapter, classes) = rayzor(
+        "#[hxn::interface]\npub struct Window;\n\n#[hxn::methods]\nimpl Window {\n    pub fn new() -> Self { todo!() }\n    pub fn close(&self) {}\n}\n",
+    );
+    let window = &classes[0].text;
+    // The library's `close` borrows the object, as on the other runtimes.
+    assert!(
+        window
+            .contains("\tpublic function close():Void\n\t\tHxnTokensNative.window_close(hxnRaw);")
+    );
+    assert_eq!(window.matches("function close(").count(), 1);
+    assert!(window.contains("HxnTokensNative.window_drop(hxnTake());"));
+    assert!(adapter.contains("drop(hxn_rayzor::take::<Window>(this)?);"));
 }
 
 #[test]

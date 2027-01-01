@@ -35,7 +35,7 @@ Native GC roots would hide reference cycles from the collector.
 | Accept `Arc<T>` | Lets Rust retain a reference. |
 | Return `T` or `Arc<T>` | Creates a Haxe object owning one reference. |
 | `same(other)` | Compares underlying identity. |
-| `close()` or finalization | Releases that object's reference. An interface with a `close` of its own is released by finalization only. |
+| `close()` or finalization | Releases that object's reference. An interface with a `close` of its own is released by finalization only. Rayzor has no finalization, and [drops](rayzor.md#ownership) the object instead. |
 | `weak()` / `upgrade()` | Produces `<Interface>Weak` / a new owner, or null after destruction. |
 
 The value is dropped after the last reference, including references held by
@@ -46,7 +46,8 @@ Rust. Use weak references for parent links that would otherwise form cycles.
 `hxn check --handles` compiles the program with `-D hxn_handles`, which counts
 the objects that the program creates and does not close. An object leaves the
 count when the program closes it or gives it to the library. A collection does
-not change the count, so the result is the same on every runtime.
+not change the count, so the result is the same on every runtime that has a
+collector. On Rayzor, an object that the compiler drops leaves the count too.
 
 `hxn.Loop.exit` prints each class with open objects and exits with status 1 if
 there are any. If there are none, it lists the libraries that it counted. Only

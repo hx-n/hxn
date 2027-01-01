@@ -5,8 +5,9 @@
 //! other runtimes. Each is marked `@:move`: an object has one owner, and
 //! Rayzor's compiler rejects a use after the object is closed or given away.
 //! Which call borrows an object and which takes it comes from the library's
-//! Rust signatures. `close()` frees the handle as well as the value, since no
-//! finalizer runs later.
+//! Rust signatures. Each class also derives `Drop`, so Rayzor releases an
+//! object where its owner goes out of scope. That frees the handle as well as
+//! the value, since no finalizer runs later.
 
 use crate::classes::thrown_file;
 use crate::data;
@@ -445,7 +446,7 @@ pub fn rayzor_classes(library: &Library) -> Vec<File> {
     in_package(library, files)
 }
 
-const CLOSE_DOCS: &str = "\t/**\n\t\tReleases the native value. Rayzor has no garbage collector, so a value\n\t\tthat is not closed or given away is never released.\n\t**/\n";
+const CLOSE_DOCS: &str = "\t/**\n\t\tReleases the native value now. Rayzor releases it otherwise, when the\n\t\tobject's owner goes out of scope.\n\t**/\n";
 
 fn class(library: &Library, interface: &Interface) -> String {
     let name = &interface.name;
@@ -462,7 +463,7 @@ fn class(library: &Library, interface: &Interface) -> String {
     }
     out.push_str(&docs(&interface.docs, ""));
     out.push_str(&format!(
-        "@:move\nclass {name} {{\n\t@:noCompletion public var hxnRaw:hxn.Handle;\n\n\t/** An object for a value the library returned. **/\n\t@:noCompletion public static function hxnAdopt(raw:hxn.Handle):{name} {{\n\t\tvar made:{name} = Type.createEmptyInstance({name});\n\t\tmade.hxnHold(raw);\n\t\treturn made;\n\t}}\n\n\t// A method, because Rayzor's ownership check counts an assignment to a\n\t// field from outside as a move of the object.\n\t@:noCompletion function hxnHold(raw:hxn.Handle):Void\n\t\thxnRaw = raw;\n\n\t/** The handle, which this object gives up: any later use throws. **/\n\t@:noCompletion public function hxnTake():hxn.Handle {{\n\t\tvar raw = hxnRaw;\n\t\thxnRaw = null;\n\t\treturn raw;\n\t}}\n\n\t// The handle of an argument, or null for none. An `if`, because a\n\t// conditional expression with null does not keep a pointer's value.\n\t@:noCompletion public static function hxnLent(@:borrow object:Null<{name}>):hxn.Handle {{\n\t\tif (object == null)\n\t\t\treturn null;\n\t\treturn object.hxnRaw;\n\t}}\n\n\t@:noCompletion public static function hxnTaken(@:borrow object:Null<{name}>):hxn.Handle {{\n\t\tif (object == null)\n\t\t\treturn null;\n\t\treturn object.hxnTake();\n\t}}\n"
+        "@:derive(Drop)\n@:move\nclass {name} {{\n\t@:noCompletion public var hxnRaw:hxn.Handle;\n\n\t/** An object for a value the library returned. **/\n\t@:noCompletion public static function hxnAdopt(raw:hxn.Handle):{name} {{\n\t\tvar made:{name} = Type.createEmptyInstance({name});\n\t\tmade.hxnHold(raw);\n\t\treturn made;\n\t}}\n\n\t// A method, because Rayzor's ownership check counts an assignment to a\n\t// field from outside as a move of the object.\n\t@:noCompletion function hxnHold(raw:hxn.Handle):Void\n\t\thxnRaw = raw;\n\n\t/** The handle, which this object gives up: any later use throws. **/\n\t@:noCompletion public function hxnTake():hxn.Handle {{\n\t\tvar raw = hxnRaw;\n\t\thxnRaw = null;\n\t\treturn raw;\n\t}}\n\n\t// The handle of an argument, or null for none. An `if`, because a\n\t// conditional expression with null does not keep a pointer's value.\n\t@:noCompletion public static function hxnLent(@:borrow object:Null<{name}>):hxn.Handle {{\n\t\tif (object == null)\n\t\t\treturn null;\n\t\treturn object.hxnRaw;\n\t}}\n\n\t@:noCompletion public static function hxnTaken(@:borrow object:Null<{name}>):hxn.Handle {{\n\t\tif (object == null)\n\t\t\treturn null;\n\t\treturn object.hxnTake();\n\t}}\n"
     ));
     for method in &interface.methods {
         out.push('\n');
@@ -474,6 +475,11 @@ fn class(library: &Library, interface: &Interface) -> String {
             local(name, "drop")
         ));
     }
+    // The adapter accepts the null that a closed or given object holds.
+    out.push_str(&format!(
+        "\n\t// Rayzor calls it where the object's owner goes out of scope.\n\t@:noCompletion public function drop():Void\n\t\t{native}.{}(hxnTake());\n",
+        local(name, "drop")
+    ));
     out.push_str("}\n");
     out
 }
