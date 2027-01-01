@@ -62,7 +62,7 @@ cd "$(haxelib libpath hxcpp)/tools/hxcpp" && haxe compile.hxml
 | `hxn new <name>` | Create a library and Haxe program from the greeter template. |
 | `hxn build <hl\|cpp\|rayzor>` | Generate and build a binding. |
 | `hxn run <hl\|cpp\|cppia\|rayzor> [<file.hxml>]` | Build and run the Haxe program, or compile and run a program file. `rayzor` runs the Haxe program only. |
-| `hxn check [hl] [cpp] [cppia] [rayzor] [<file.hxml>]` | Compare program output across runtimes; defaults to HashLink and hxcpp. |
+| `hxn check [hl] [cpp] [cppia] [rayzor] [<file.hxml>]` | Compare program output across runtimes; defaults to HashLink and hxcpp. With `--handles`, also require the program to close every native object. |
 | `hxn package [hl] [cpp]` | Create a [haxelib package](packaging.md). |
 | `hxn doctor [--target <triple>]` | Check runtime prerequisites or a Rust binding target. |
 | `hxn import <header.h>` | [Import a C library](design/c-import.md). |
@@ -80,6 +80,7 @@ cd "$(haxelib libpath hxcpp)/tools/hxcpp" && haxe compile.hxml
 | `--wasm` | `build`, `run`, `check`, `package` | Builds the runtime's wasm form. |
 | `--threads` | with `--wasm` | Builds a threaded library and program over one shared memory, and passes `-D hxn_threads`, by which `hxn.Bind.lib` selects that library. The library's workers run on threads of their own: Web Workers in a browser, worker threads under node. |
 | `--browser` | `run`, `check`, with `--wasm` | Runs the program in a web page in headless Chrome, and prints what it prints. |
+| `--handles` | `run`, `check` | Counts the native objects that the program creates and does not close. `hxn.Loop.exit` prints them, and `check` fails if there are any. See [open objects](design/handles.md#open-objects). |
 | `--target <triple>` | `build`, `package` | Builds the binding for another platform, such as `aarch64-linux-android`, as a static library. |
 
 ### Wasm

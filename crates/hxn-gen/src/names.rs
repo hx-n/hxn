@@ -246,6 +246,16 @@ pub fn wanted_export(library: &Library) -> String {
     format!("{}_memory_wanted", symbols(library))
 }
 
+/// The symbol that starts the count of open objects.
+pub fn track_export(library: &Library) -> String {
+    format!("{}_handles_track", symbols(library))
+}
+
+/// The symbol that returns the number of open objects of one class.
+pub fn open_export(library: &Library) -> String {
+    format!("{}_handles_open", symbols(library))
+}
+
 /// The hxcpp extern class the glue is called through: `HxnCounterNative`.
 pub fn native_class(library: &Library) -> String {
     helper_class(library, "Native")

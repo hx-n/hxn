@@ -35,6 +35,7 @@ mod guard;
 mod handle;
 pub mod log;
 pub mod memory;
+pub mod open;
 mod slice;
 mod status;
 pub mod thrown;

@@ -26,11 +26,17 @@ class Main {
 			Sys.println(error.message);
 		}
 
+		var small = new Picture(2, 2);
 		try {
-			disc.lighten(new Picture(2, 2));
+			disc.lighten(small);
 		} catch (error:haxe.Exception) {
 			Sys.println('refused: ${error.message}');
 		}
+
+		// Closing a picture releases its pixels at once.
+		small.close();
+		line.close();
+		disc.close();
 	}
 
 	static function show(picture:Picture) {

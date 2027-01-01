@@ -79,6 +79,40 @@ grep -q 'is not what the source gives' "$work/refused.txt" || { cat "$work/refus
 sed 's/$/\r/' "$work/manifest" >greeter.hxn.json
 "$hxn" check "${arguments[@]}" >/dev/null || { echo "FAILED: check refused a manifest with Windows line endings" >&2; exit 1; }
 cp "$work/manifest" greeter.hxn.json
+
+# `check --handles` passes a program that closes every object, and leaves its
+# report out of the output it compares. It refuses one that leaves an object
+# open, also after a collection released it.
+mv haxe/Main.hx "$work/Main.hx"
+for left in "" "new Greeter(\"Left\");"; do
+	cat >haxe/Main.hx <<EOF
+class Main {
+	static function main() {
+		var greeter = new Greeter("Hello");
+		Sys.println(greeter.greet("Haxe"));
+		greeter.close();
+		$left
+		hxn.Gc.collect();
+		hxn.Loop.exit(0);
+	}
+}
+EOF
+	status=0
+	"$hxn" check --handles "${arguments[@]}" >"$work/handles.txt" 2>&1 || status=$?
+	if [ -z "$left" ]; then
+		if [ "$status" != 0 ] || ! grep -q "^hxn handles: every object was closed, in greeter" "$work/handles.txt"; then
+			cat "$work/handles.txt" >&2
+			echo "FAILED: check --handles refused a program that closes every object" >&2
+			exit 1
+		fi
+	elif [ "$status" = 0 ] || ! grep -q "did not close: 1 Greeter (greeter)" "$work/handles.txt"; then
+		cat "$work/handles.txt" >&2
+		echo "FAILED: check --handles did not report the object left open" >&2
+		exit 1
+	fi
+done
+mv "$work/Main.hx" haxe/Main.hx
+
 "$hxn" doctor --vm "${2:-hl}" | tr -d '\r' | tee "$work/found.txt"
 grep -q ' ready$' "$work/found.txt" || { echo "FAILED: doctor found nothing ready" >&2; exit 1; }
 host="$(rustc -vV | sed -n 's/^host: //p')"

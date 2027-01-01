@@ -41,6 +41,26 @@ Native GC roots would hide reference cycles from the collector.
 The value is dropped after the last reference, including references held by
 Rust. Use weak references for parent links that would otherwise form cycles.
 
+## Open objects
+
+`hxn check --handles` compiles the program with `-D hxn_handles`, which counts
+the objects that the program creates and does not close. An object leaves the
+count when the program closes it or gives it to the library. A collection does
+not change the count, so the result is the same on every runtime.
+
+`hxn.Loop.exit` prints each class with open objects and exits with status 1 if
+there are any. If there are none, it lists the libraries that it counted. Only
+a binding that this version of hxn generated is counted, and a program with no
+counted library fails. `check --handles` requires this report from the program.
+`hxn.Handles.open()` returns the same list at any time.
+
+The count covers the classes with a generated `close()`. Futures, streams,
+signals and atomic cells have none. An interface with a `close` of its own keeps
+its handle until finalization.
+
+`hxn_abi::open` keeps the count for each library. Without the define, creating
+an object costs one check of a flag.
+
 ## Atomics
 
 | Rust | Haxe | Lifetime |

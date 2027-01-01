@@ -18,6 +18,7 @@ use crate::model::{Data, Interface, Library, Method, Type};
 use crate::names::{
     has_receiver, haxe_param, local, memory_class, native_class, thrown_class, weak_class,
 };
+use crate::open;
 
 /// The library's Haxe classes: the same for HashLink, hxcpp and their wasm
 /// forms.
@@ -186,6 +187,13 @@ fn natives(library: &Library) -> String {
     );
     out.push_str(&declaration("memory_held", &[], &Type::F64, &[]));
     out.push_str(&declaration("memory_wanted", &[], &Type::Bool, &[]));
+    out.push_str(&declaration("handles_track", &[], &Type::Void, &[]));
+    out.push_str(&declaration(
+        "handles_open",
+        &[(String::from("index"), Type::I32)],
+        &Type::I32,
+        &[],
+    ));
     out.push_str(&declaration(
         "log_level",
         &[(String::from("level"), Type::I32)],
@@ -497,9 +505,10 @@ pub(crate) fn thrown_file(library: &Library) -> String {
 
 fn memory(library: &Library) -> String {
     format!(
-        "{HEADER}/**\n\t{MEMORY_DOCS}\n**/\nclass {name} {{\n\t@:keep static final logging = hxn.Log.attach(level -> {native}.log_level(level), () -> {native}.log_take());\n\tpublic static final meter = new hxn.Gc.Meter(() -> {native}.memory_held(), () -> {native}.memory_wanted());\n}}\n",
+        "{HEADER}/**\n\t{MEMORY_DOCS}\n**/\nclass {name} {{\n{handles}\t@:keep static final logging = hxn.Log.attach(level -> {native}.log_level(level), () -> {native}.log_take());\n\tpublic static final meter = new hxn.Gc.Meter(() -> {native}.memory_held(), () -> {native}.memory_wanted());\n}}\n",
         native = native_class(library),
         name = memory_class(library),
+        handles = open::haxe_field(library, &native_class(library)),
     )
 }
 

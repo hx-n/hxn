@@ -3,7 +3,7 @@ use std::cell::UnsafeCell;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
-use crate::Fault;
+use crate::{Fault, open};
 
 /// An opaque type. A host holds a pointer to it in place of a Rust value and
 /// only passes that pointer back.
@@ -25,6 +25,8 @@ struct Header {
     // 0 when free, `EXCLUSIVE` when mutably borrowed, otherwise the number of
     // shared borrows.
     borrows: AtomicUsize,
+    // Whether `open` counts this handle until its value is taken.
+    counted: bool,
     free: unsafe fn(*mut Header),
 }
 
@@ -61,6 +63,7 @@ impl<T: Send + 'static> Handle<T> {
                 magic: AtomicU64::new(MAGIC),
                 type_id: TypeId::of::<T>(),
                 borrows: AtomicUsize::new(0),
+                counted: open::made(TypeId::of::<T>()),
                 free: free::<T>,
             },
             value: UnsafeCell::new(Some(value)),
@@ -135,6 +138,9 @@ impl<T: Send + 'static> Handle<T> {
         self.lock()?;
         let value = unsafe { (*self.value.get()).take() };
         self.header.borrows.store(0, Ordering::Release);
+        if value.is_some() && self.header.counted {
+            open::closed(self.header.type_id);
+        }
         Ok(value)
     }
 

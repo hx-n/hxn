@@ -16,8 +16,10 @@ use crate::haxe::{
 };
 use crate::model::{Data, Interface, Library, Method, Receiver, Type};
 use crate::names::{
-    export, has_receiver, haxe_param, local, native_class, thrown_class, thrown_export,
+    export, has_receiver, haxe_param, local, native_class, open_export, thrown_class,
+    thrown_export, track_export,
 };
+use crate::open;
 use crate::rust;
 
 /// The first item of the library that the Rayzor binding has no form for, as
@@ -288,6 +290,24 @@ pub fn rayzor_adapter(library: &Library, core: &str) -> String {
             returns: "Ptr",
         });
     }
+    let track = track_export(library);
+    let open = open_export(library);
+    out.push_str(&format!(
+        "\n// Starts the count of the objects the program does not close, and returns it\n// for the class at `index`.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {track}() {{\n    hxn_abi::open::track();\n}}\n\n#[unsafe(no_mangle)]\npub extern \"C\" fn {open}(index: i64) -> i64 {{\n    let count: usize = {};\n    i64::try_from(count).unwrap_or(i64::MAX)\n}}\n",
+        open::rust_count(library)
+    ));
+    exports.push(Export {
+        symbol: track,
+        method: String::from("handles_track"),
+        params: Vec::new(),
+        returns: "Void",
+    });
+    exports.push(Export {
+        symbol: open,
+        method: String::from("handles_open"),
+        params: vec!["I64"],
+        returns: "I64",
+    });
     let class = native_name(library);
     out.push_str("\nstatic METHODS: &[Method] = &[\n");
     for export in &exports {
@@ -402,6 +422,11 @@ pub fn rayzor_classes(library: &Library) -> Vec<File> {
             "\n\tpublic static function thrown_take():Null<haxe.io.Bytes>\n\t\treturn {externs}.thrown_take();\n"
         );
     }
+    declared.push_str(&format!(
+        "\t@:native(\"{}\") static function handles_track():Void;\n\t@:native(\"{}\") static function handles_open(index:Int):Int;\n",
+        track_export(library),
+        open_export(library),
+    ));
     files.push(File {
         path: format!("{externs}.hx"),
         text: format!(
@@ -413,7 +438,8 @@ pub fn rayzor_classes(library: &Library) -> Vec<File> {
     files.push(File {
         path: format!("{native}.hx"),
         text: format!(
-            "{HEADER}/** Calls the library, and throws the failure a call met once it has returned. **/\n@:noCompletion class {native} {{\n\tstatic function check():Void {{\n\t\tvar message = {externs}.failure();\n\t\tif (message != null)\n\t\t\tthrow new haxe.Exception(message);\n\t}}\n{called}{taken}}}\n"
+            "{HEADER}/** Calls the library, and throws the failure a call met once it has returned. **/\n@:noCompletion class {native} {{\n{handles}\n\tstatic function check():Void {{\n\t\tvar message = {externs}.failure();\n\t\tif (message != null)\n\t\t\tthrow new haxe.Exception(message);\n\t}}\n{called}{taken}}}\n",
+            handles = open::haxe_field(library, &externs),
         ),
     });
     in_package(library, files)

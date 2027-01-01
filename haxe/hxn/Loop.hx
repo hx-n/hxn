@@ -51,9 +51,16 @@ class Loop {
 		before it exits. This function flushes stdout and stderr and exits
 		without running those destructors. On other targets it calls
 		`Sys.exit`.
+
+		In a program compiled with `-D hxn_handles`, it also reports the
+		objects that were not closed. See `Handles`.
 	**/
 	public static function exit(code:Int):Void {
 		Log.flush();
+		#if hxn_handles
+		if (!Handles.report() && code == 0)
+			code = 1;
+		#end
 		#if (cpp && !emscripten)
 		Sys.stdout().flush();
 		Sys.stderr().flush();

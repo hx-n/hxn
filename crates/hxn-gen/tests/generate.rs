@@ -3412,3 +3412,54 @@ fn a_parameter_can_have_the_name_of_anything_in_an_adapter() {
         }
     }
 }
+
+#[test]
+fn the_open_objects_of_each_class_are_counted_by_position() {
+    let source = "#[hxn::interface(shared)]\npub struct Font;\n\n#[hxn::methods]\nimpl Font {\n    pub fn load() -> Self { todo!() }\n}\n\n#[hxn::interface]\npub struct Window;\n\n#[hxn::methods]\nimpl Window {\n    pub fn new() -> Self { todo!() }\n    pub fn close(&mut self) { todo!() }\n}\n\n#[hxn::interface]\npub struct Engine;\n\n#[hxn::methods]\nimpl Engine {\n    pub fn new() -> Self { todo!() }\n}\n";
+    let library = parse("text", source).unwrap();
+    let c = hxn_gen::c_adapter(&library, "text_core");
+    let hl = hxn_gen::hl_adapter(&library, "text_core");
+    for adapter in [&c, &hl] {
+        assert!(adapter.contains("0 => hxn_abi::open::unclosed::<Arc<Font>>(),"));
+        assert!(adapter.contains("1 => hxn_abi::open::unclosed::<Weak<Font>>(),"));
+        // `Window` has a `close` of its own, which does not release the handle.
+        assert!(adapter.contains("2 => hxn_abi::open::unclosed::<Engine>(),"));
+        assert!(!adapter.contains("unclosed::<Window>"));
+        assert!(adapter.contains("pub extern \"C\" fn hxn_text_handles_open(index: i32) -> i32"));
+    }
+    assert!(hl.contains("define_prim!(hlp_text_handles_track, hxn_text_handles_track, \"P_v\");"));
+    assert!(hl.contains("define_prim!(hlp_text_handles_open, hxn_text_handles_open, \"Pi_i\");"));
+    let header = hxn_gen::c_header(&library);
+    assert!(header.contains("void hxn_text_handles_track(void);"));
+    assert!(header.contains("int32_t hxn_text_handles_open(int32_t index);"));
+    let files = classes(&library);
+    let memory = files
+        .iter()
+        .find(|file| file.path == "HxnTextMemory.hx")
+        .unwrap();
+    assert!(
+        memory
+            .text
+            .contains("hxn.Handles.watch(\"text\", [\"Font\", \"FontWeak\", \"Engine\"], "),
+        "{}",
+        memory.text
+    );
+}
+
+#[test]
+fn rayzor_counts_its_open_objects() {
+    let (_, adapter, classes) = rayzor(
+        "#[hxn::interface]\npub struct Token;\n\n#[hxn::methods]\nimpl Token {\n    pub fn new() -> Self { todo!() }\n}\n",
+    );
+    assert!(adapter.contains("0 => hxn_abi::open::unclosed::<Token>(),"));
+    assert!(adapter.contains(
+        "Method::new(\"hxn_tokens::Exports\", \"handles_open\", \"hxn_tokens_handles_open\", &[Kind::I64], Kind::I64)"
+    ));
+    let native = classes
+        .iter()
+        .find(|file| file.path == "HxnTokensNative.hx")
+        .unwrap();
+    assert!(native.text.contains(
+        "@:keep static final handles = hxn.Handles.watch(\"tokens\", [\"Token\"], () -> HxnTokensNativeExports.handles_track(), index -> HxnTokensNativeExports.handles_open(index));"
+    ));
+}

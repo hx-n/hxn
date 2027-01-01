@@ -23,6 +23,8 @@ Rust signatures decide what each call does:
 The public API has the same names and types on every runtime. `close()` is
 `@:consume`, and it frees both the value and its handle, because no finalizer
 runs later. An object that is not closed or given away is never released.
+[`hxn check --handles`](handles.md#open-objects) finds such objects on every
+runtime.
 
 Closing or giving away an object also sets its handle to null. A use that the
 compiler does not see then throws "handle is closed".

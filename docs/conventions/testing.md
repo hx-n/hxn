@@ -51,6 +51,8 @@ wasm and Android locally.
   remains the hand-written wrapper fixture.
 - Examples demonstrate realistic usage; assertions and regression checks belong
   in `tests/counter`. Runtime-dependent skips state their reason.
+- Run a library's check program with `hxn check --handles`, so that it closes
+  every object it creates.
 - Force GC or assert bounds independent of GC timing. End programs with
   `hxn.Loop.exit`. CI pins hxcpp through `HXN_HXCPP`.
 

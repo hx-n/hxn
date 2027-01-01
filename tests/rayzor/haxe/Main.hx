@@ -50,6 +50,7 @@ class Main {
 		data();
 		buffers();
 		cells();
+		hxn.Loop.exit(0);
 	}
 
 	static function bytes() {

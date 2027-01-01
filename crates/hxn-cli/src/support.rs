@@ -32,6 +32,10 @@ pub const HAXE: &[(&str, &str)] = &[
     ("hxn/Future.hx", include_str!("../../../haxe/hxn/Future.hx")),
     ("hxn/Gc.hx", include_str!("../../../haxe/hxn/Gc.hx")),
     ("hxn/Handle.hx", include_str!("../../../haxe/hxn/Handle.hx")),
+    (
+        "hxn/Handles.hx",
+        include_str!("../../../haxe/hxn/Handles.hx"),
+    ),
     ("hxn/Inbox.hx", include_str!("../../../haxe/hxn/Inbox.hx")),
     (
         "hxn/Int16Buffer.hx",

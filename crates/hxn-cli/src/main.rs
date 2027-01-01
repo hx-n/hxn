@@ -48,12 +48,14 @@ const USAGE: &str = "usage: hxn <command>
       HXN_ASH environment variable, sets the Ash command and its options:
       --ash \"ash --no-fma\".
 
-  hxn run <hl|cpp|cppia|rayzor> [<file.hxml>] [--wasm] [--threads] [--browser] [--release] [--ash <command>] [--vm <command>] [-- <arguments>]
+  hxn run <hl|cpp|cppia|rayzor> [<file.hxml>] [--wasm] [--threads] [--browser] [--release] [--handles] [--ash <command>] [--vm <command>] [-- <arguments>]
       Builds the binding, then compiles the Haxe program in haxe/ and runs
       it. With a program file, compiles and runs that program and builds no
       binding. --vm, or the HXN_VM environment variable, sets the
       HashLink-compatible VM to run it with, including any options:
-      --vm ash for Ash's hybrid mode, --vm \"ash --mode jit\".
+      --vm ash for Ash's hybrid mode, --vm \"ash --mode jit\". With
+      --handles, hxn.Loop.exit prints the native objects that the program
+      created and did not close.
 
 `cppia` uses the hxcpp binding from a CPPIA script. It also builds a host,
 an hxcpp executable that contains the library's classes. The Haxe program
@@ -63,12 +65,14 @@ is compiled as a script and run by that host.
 itself. HXN_RAYZOR sets its command and options: \"rayzor --llvm\". Rayzor has
 no garbage collector: a program closes each object it does not give away.
 
-  hxn check [hl] [cpp] [cppia] [rayzor] [<file.hxml>] [--wasm] [--threads] [--browser] [--release] [--ash <command>] [--vm <command>]
+  hxn check [hl] [cpp] [cppia] [rayzor] [<file.hxml>] [--wasm] [--threads] [--browser] [--release] [--handles] [--ash <command>] [--vm <command>]
       Runs the Haxe program, or the program file, on each runtime listed.
       With none listed, it runs on whichever of HashLink and hxcpp are
       installed. Fails unless every run succeeds and all runs print the same
       output. For a library, it also fails before running if the committed
-      manifest does not match the source.
+      manifest does not match the source. With --handles, it also fails if
+      the program leaves a native object open on any of the runtimes. The
+      program has to end with hxn.Loop.exit, which reports the count.
 
   hxn doctor [--ash <command>] [--vm <command>] [--target <triple>]
       Reports which tools are installed, which targets are ready, and what
@@ -151,6 +155,8 @@ struct Arguments {
     threads: bool,
     // The target triple given with `--target`, for a cross-compiled binding.
     cross: Option<&'static str>,
+    // The program counts the native objects it does not close.
+    handles: bool,
     vm: Option<String>,
     // The Ash command, with its build options, that builds a program ahead
     // of time.
@@ -176,6 +182,7 @@ fn arguments(mut given: impl Iterator<Item = String>) -> Result<Arguments, Strin
         browser: false,
         threads: false,
         cross: None,
+        handles: false,
         vm: None,
         ash: None,
         building: false,
@@ -198,6 +205,7 @@ fn arguments(mut given: impl Iterator<Item = String>) -> Result<Arguments, Strin
             "--wasm" => out.wasm = true,
             "--browser" => out.browser = true,
             "--threads" => out.threads = true,
+            "--handles" => out.handles = true,
             // Leaked on purpose: it is parsed once and used until the process
             // exits.
             "--target" => out.cross = Some(Box::leak(value("--target")?.into_boxed_str())),
@@ -567,11 +575,16 @@ fn program(
     script: bool,
     arguments: &Arguments,
 ) -> Result<Program, String> {
-    let built = make::build(
+    let mut built = make::build(
         project,
         target,
         options(arguments, hashlink(arguments, target).as_deref()),
     )?;
+    if arguments.handles {
+        let define = ("-D", String::from(COUNT_HANDLES));
+        built.arguments.push(define.clone());
+        built.plugin_haxe.push(define);
+    }
     if !project.haxe.is_dir() {
         return Err(format!(
             "no Haxe program in {}: create one there, or set `haxe` under `[package.metadata.hxn]` to its directory",
@@ -699,6 +712,9 @@ fn file_program(
     // the compile, and their Haxe arguments apply to it.
     let plugins = plugins::for_program(file)?;
     let mut flags = make::defines(target);
+    if arguments.handles {
+        flags.push(("-D", String::from(COUNT_HANDLES)));
+    }
     // `hxn.Bind.lib` selects each library's native file for the triple.
     if let Some(triple) = target.cross {
         flags.push(("-D", format!("hxn_triple={triple}")));
@@ -1612,6 +1628,48 @@ fn package_program(file: &hxml::Program, arguments: &Arguments) -> Result<u8, St
     Ok(0)
 }
 
+// The define that makes a program count the native objects it does not close,
+// and what starts each line that `hxn.Loop.exit` then prints.
+const COUNT_HANDLES: &str = "hxn_handles";
+const HANDLES_LINE: &str = "hxn handles: ";
+
+// The program's output without the report on its native objects. Fails if
+// the report lists an open object, or if there is no report.
+fn all_closed(text: &str) -> Result<String, String> {
+    let (report, printed): (Vec<&str>, Vec<&str>) = text
+        .split_inclusive('\n')
+        .partition(|line| line.starts_with(HANDLES_LINE));
+    if report.is_empty() {
+        return Err(String::from(
+            "the program did not report its native objects: end it with `hxn.Loop.exit`",
+        ));
+    }
+    if report
+        .iter()
+        .any(|line| line.contains("no library was counted"))
+    {
+        return Err(String::from(
+            "no library's native objects were counted: the program uses none, or their bindings are from an earlier hxn",
+        ));
+    }
+    let open: Vec<&str> = report
+        .iter()
+        .filter_map(|line| {
+            line[HANDLES_LINE.len()..]
+                .trim_end()
+                .strip_suffix(" not closed")
+        })
+        .collect();
+    if open.is_empty() {
+        Ok(printed.concat())
+    } else {
+        Err(format!(
+            "the program ended with native objects it did not close: {}",
+            open.join(", ")
+        ))
+    }
+}
+
 // Runs the same program on each runtime. Every run must succeed, and all
 // runs must print the same output.
 fn check(source: &Source, arguments: &Arguments) -> Result<u8, String> {
@@ -1722,6 +1780,12 @@ fn check(source: &Source, arguments: &Arguments) -> Result<u8, String> {
         // Strips the carriage returns of Windows line endings.
         let text = stdout.replace('\r', "");
         println!("== {label}\n{}", text.trim_end());
+        // Before the exit status, which is a failure when objects are open.
+        let text = if arguments.handles {
+            all_closed(&text).map_err(|error| format!("on {label}, {error}"))?
+        } else {
+            text
+        };
         if !output.status.success() {
             return Err(format!("the program failed on {label}"));
         }
@@ -2020,6 +2084,27 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_reports_the_objects_it_left_open() {
+        assert_eq!(
+            all_closed("one\nhxn handles: every object was closed, in text\n"),
+            Ok(String::from("one\n"))
+        );
+        let open = all_closed(
+            "one\nhxn handles: 2 Font (text) not closed\nhxn handles: 1 Window (xwindow) not closed\n",
+        );
+        assert!(
+            open.unwrap_err()
+                .ends_with(": 2 Font (text), 1 Window (xwindow)")
+        );
+        assert!(all_closed("one\n").unwrap_err().contains("hxn.Loop.exit"));
+        assert!(
+            all_closed("hxn handles: no library was counted\n")
+                .unwrap_err()
+                .contains("earlier hxn")
+        );
+    }
 
     #[test]
     fn a_define_comes_from_the_hooks_then_the_program_file() {

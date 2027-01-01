@@ -29,6 +29,7 @@ mod logging;
 mod manifest;
 mod model;
 mod names;
+mod open;
 mod parse;
 mod rayzor;
 mod rust;
